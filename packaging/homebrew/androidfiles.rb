@@ -1,6 +1,6 @@
 cask "androidfiles" do
-  version "0.3.0"
-  sha256 "0ad0fbfb8510de88c66a755035b26529b3c59dec1f8020be37192d6ed3695adb"
+  version "0.4.0"
+  sha256 "7903c5ae9dfc54ea7dc33d1783d9115c742bc42d05135eef3bf3d02033142a1d"
 
   url "https://github.com/mnow-dev/AndroidFiles/releases/download/v#{version}/AndroidFiles-v#{version}-macos.dmg"
   name "AndroidFiles"

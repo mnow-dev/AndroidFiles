@@ -1,12 +1,12 @@
 {
-    "version": "0.3.0",
-    "description": "Fast, free Android phone backups, Quick Look previews & space cleanup for Windows over ADB — incremental, verified, dated snapshots, microSD support, and a mount-as-a-drive mode.",
+    "version": "0.4.0",
+    "description": "Fast, free Android phone backups, Folder Sync, Quick Look previews & space cleanup for Windows over ADB — incremental, verified, dated snapshots, microSD support, and a mount-as-a-drive mode.",
     "homepage": "https://github.com/mnow-dev/AndroidFiles",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/mnow-dev/AndroidFiles/releases/download/v0.3.0/AndroidFiles-v0.3.0-windows-x64.zip",
-            "hash": "67004d199ae74abaa22ac73efca19118c45031575074c33944eb9c0e058cd252"
+            "url": "https://github.com/mnow-dev/AndroidFiles/releases/download/v0.4.0/AndroidFiles-v0.4.0-windows-x64.zip",
+            "hash": "d514cd40ca22491f6b1b9d7857eae9d0c5569222405bb9ccc51472e4efb13581"
         }
     },
     "bin": "android_files.exe",
