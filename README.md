@@ -100,8 +100,9 @@ accept the prompt. (Or pair wirelessly via the Wi-Fi button — no cable.)
   code-signed (see [Code signing](#code-signing)). Click
   *More info → Run anyway*.
 - The **Explorer drive** feature additionally needs the free
-  [WinFsp](https://winfsp.dev/rel/) driver installed. Everything else works
-  without it.
+  [WinFsp 2.2+](https://github.com/winfsp/winfsp/releases) driver installed
+  (grab v2.2+ from GitHub Releases rather than the older build on
+  `winfsp.dev/rel/`). Everything else works without it.
 - adb is bundled-on-demand: if missing, it is downloaded from Google on
   first start.
 - On launch the app asks GitHub whether a newer release exists. In an
@@ -178,7 +179,7 @@ doesn't work out. This section will say something concrete once it is.
 
 Prereqs: [Flutter](https://flutter.dev) (stable), Visual Studio 2022 Build
 Tools with the C++ workload, and — for the drive host — the
-[.NET SDK 9](https://dotnet.microsoft.com/) plus [WinFsp](https://winfsp.dev/rel/)
+[.NET SDK 9](https://dotnet.microsoft.com/) plus [WinFsp 2.2+](https://github.com/winfsp/winfsp/releases)
 (its installer provides the .NET binding the build references).
 
 ```powershell

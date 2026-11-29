@@ -1,5 +1,43 @@
 # Changelog
 
+## v0.4.0 — 2026-11-29
+
+- **Selective Folder Sync (macOS & Windows):** New **Folder Sync** workspace
+  (`⌘2` on macOS, shifting Clean Up Space to `⌘3`) to keep chosen computer ↔
+  phone folder pairs (such as Music, Books, or Obsidian vaults) synced
+  automatically:
+  - **Three sync modes:** **Push → Phone**, **Pull ← Phone**, and
+    **⇄ Two-Way Sync** (tracked via a local baseline manifest under AppData so
+    synced folders stay free of hidden dotfiles).
+  - **Dry-run Preview:** Inspect exact files to push, pull, resolve, or delete
+    (plus total bytes) before applying.
+  - **Conflict & delete safety:** Two-way conflicts preserve both versions
+    (`name (phone-conflict YYYY-MM-DD).ext`); deletion mirroring is off by
+    default and prompts for confirmation if a run would remove `>= 5` files and
+    `> 20%` of a folder.
+  - **Auto-sync on connect:** Optional per-pair toggle to sync automatically
+    whenever your phone connects over USB or Wi-Fi (with a 5-minute cooldown).
+- **Device Folders search & filter bar (macOS & Windows):** Filter the folder
+  tree inline by filename or extension and toggle the **`Not backed up`** pill
+  to isolate only unbacked, modified, or partial items while keeping ancestor
+  folders visible.
+- **Native macOS notifications (`UNUserNotificationCenter`):** Replaced
+  deprecated `NSUserNotification` (`local_notifier`) on macOS with a native
+  `UserNotifications` channel so finished-queue banners display reliably on
+  modern macOS.
+- **Wi-Fi High-Performance lock:** Wireless backups and folder sync runs now
+  enable Android's `cmd wifi force-hi-perf-mode enabled` while transferring and
+  restore `disabled` on finish, cancel, or app exit so the radio doesn't enter
+  power-save mid-transfer.
+- **macOS in-app update UX & Homebrew tap:** Added **Check for Updates…** to
+  the macOS menu bar and an **Updates** section (`Check on launch` + `Check
+  Now`) to macOS Settings, plus official Homebrew installation via
+  `brew install --cask mnow-dev/tap/androidfiles`.
+- **WinFsp 2.2+ documentation & error hint (#1):** Clarified that the Windows
+  Explorer Drive requires **WinFsp 2.2+** from GitHub Releases (thanks to
+  `@mvildosolae` for flagging that `winfsp.dev/rel/` still links an older 2.0
+  installer).
+
 ## v0.3.0 — 2026-11-27
 
 - **Quick Look file previews (macOS & Windows):** Press `Space`, double-click,

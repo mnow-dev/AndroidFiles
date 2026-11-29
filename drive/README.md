@@ -7,7 +7,7 @@ AndroidFiles project: a browse-oriented companion to the backup app.
 ## Requirements
 
 - Windows 10/11 x64
-- [WinFsp](https://winfsp.dev/rel/) installed (the project references
+- [WinFsp 2.2+](https://github.com/winfsp/winfsp/releases) installed (the project references
   `C:\Program Files (x86)\WinFsp\bin\winfsp-msil.dll`, the official .NET
   binding shipped by the installer)
 - .NET SDK 9

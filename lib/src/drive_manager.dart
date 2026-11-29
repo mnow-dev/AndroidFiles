@@ -68,7 +68,7 @@ class DriveManager extends ChangeNotifier {
       // missing prerequisite. Say so instead of a bare "exited with N".
       if (code != 0 && startedAt.elapsed < const Duration(seconds: 4)) {
         log('Explorer drive host exited immediately (code $code) — it needs '
-            'WinFsp (winfsp.dev) and the .NET Desktop Runtime installed.');
+            'WinFsp 2.2+ (github.com/winfsp/winfsp/releases) and the .NET Desktop Runtime installed.');
       } else {
         log('Drive unmounted (host exited ${code == 0 ? 'cleanly' : 'with $code'})');
       }
