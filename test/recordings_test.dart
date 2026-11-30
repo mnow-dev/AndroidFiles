@@ -8,6 +8,7 @@ import 'package:android_files/src/app_controller.dart';
 import 'package:android_files/src/models.dart';
 import 'package:android_files/src/mp4_recorder_parser.dart';
 import 'package:android_files/src/os.dart';
+import 'package:android_files/src/photo_gps_matcher.dart';
 import 'package:android_files/src/preview_service.dart';
 import 'package:android_files/src/recordings_engine.dart';
 import 'package:android_files/src/settings.dart';
@@ -113,15 +114,120 @@ Uint8List _buildSyntheticPixelRecorderM4a({
   return buildFile(chunkStart);
 }
 
+/// Build a valid minimal JPEG with an EXIF APP1 GPS IFD encoding `(lat, lon)`.
+Uint8List _buildSyntheticGpsJpeg(
+  double lat,
+  double lon, {
+  Endian endian = Endian.little,
+}) {
+  final latRef = lat < 0 ? 'S' : 'N';
+  final lonRef = lon < 0 ? 'W' : 'E';
+  final latAbs = lat.abs();
+  final lonAbs = lon.abs();
+
+  List<int> toDms(double v) {
+    final deg = v.floor();
+    final remM = (v - deg) * 60.0;
+    final min = remM.floor();
+    final secX100 = ((remM - min) * 60.0 * 100.0).round();
+    return [deg, 1, min, 1, secX100, 100];
+  }
+
+  // TIFF layout:
+  // 0..7:   header (II/MM, 42, ifd0=8)
+  // 8..25:  IFD0 (count=1, tag 0x8825 -> gpsIfd=26, nextIfd=0)
+  // 26..79: GPS IFD (count=4, 4*12=48 bytes, next=0 -> ends at 80)
+  // 80..103: GPSLatitude (3 rationals = 24 bytes)
+  // 104..127: GPSLongitude (3 rationals = 24 bytes)
+  final tiff = Uint8List(128);
+  final bd = ByteData.sublistView(tiff);
+  if (endian == Endian.little) {
+    tiff[0] = 0x49;
+    tiff[1] = 0x49;
+  } else {
+    tiff[0] = 0x4D;
+    tiff[1] = 0x4D;
+  }
+  bd.setUint16(2, 42, endian);
+  bd.setUint32(4, 8, endian);
+
+  // IFD0 at 8
+  bd.setUint16(8, 1, endian);
+  bd.setUint16(10, 0x8825, endian);
+  bd.setUint16(12, 4, endian); // LONG
+  bd.setUint32(14, 1, endian);
+  bd.setUint32(18, 26, endian); // GPS IFD offset
+
+  // GPS IFD at 26
+  bd.setUint16(26, 4, endian);
+  // Tag 1: GPSLatitudeRef
+  bd.setUint16(28, 1, endian);
+  bd.setUint16(30, 2, endian); // ASCII
+  bd.setUint32(32, 2, endian);
+  tiff[36] = latRef.codeUnitAt(0);
+  // Tag 2: GPSLatitude
+  bd.setUint16(40, 2, endian);
+  bd.setUint16(42, 5, endian); // RATIONAL
+  bd.setUint32(44, 3, endian);
+  bd.setUint32(48, 80, endian);
+  // Tag 3: GPSLongitudeRef
+  bd.setUint16(52, 3, endian);
+  bd.setUint16(54, 2, endian);
+  bd.setUint32(56, 2, endian);
+  tiff[60] = lonRef.codeUnitAt(0);
+  // Tag 4: GPSLongitude
+  bd.setUint16(64, 4, endian);
+  bd.setUint16(66, 5, endian);
+  bd.setUint32(68, 3, endian);
+  bd.setUint32(72, 104, endian);
+
+  final latDms = toDms(latAbs);
+  final lonDms = toDms(lonAbs);
+  for (var i = 0; i < 6; i++) {
+    bd.setUint32(80 + i * 4, latDms[i], endian);
+    bd.setUint32(104 + i * 4, lonDms[i], endian);
+  }
+
+  final app1Payload = [...latin1.encode('Exif\x00\x00'), ...tiff];
+  final segLen = app1Payload.length + 2;
+  return Uint8List.fromList([
+    0xFF, 0xD8, // SOI
+    0xFF, 0xE1, (segLen >> 8) & 0xFF, segLen & 0xFF,
+    ...app1Payload,
+    0xFF, 0xD9, // EOI
+  ]);
+}
+
 class _FakeRecorderAdb extends AdbClient {
   final Uint8List sampleM4a;
   final List<RecordingEntry> fakeEntries;
+  final List<PhotoTimestampEntry> fakePhotos;
+  final Map<String, Uint8List> fakeHeads;
 
-  _FakeRecorderAdb(this.sampleM4a, this.fakeEntries) : super('adb');
+  _FakeRecorderAdb(
+    this.sampleM4a,
+    this.fakeEntries, {
+    this.fakePhotos = const [],
+    this.fakeHeads = const {},
+  }) : super('adb');
 
   @override
   Future<List<RecordingEntry>> listRecordings(String serial) async =>
       List.of(fakeEntries);
+
+  @override
+  Future<List<PhotoTimestampEntry>> listCameraPhotoTimestamps(
+    String serial,
+  ) async =>
+      List.of(fakePhotos);
+
+  @override
+  Future<Uint8List> readFileHead(
+    String serial,
+    String path, {
+    int maxBytes = 524288,
+  }) async =>
+      fakeHeads[path] ?? Uint8List(0);
 
   @override
   Future<void> pullFile(
@@ -508,15 +614,20 @@ void main() {
         CupertinoApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: SizedBox(width: 900, height: 600, child: MacRecordingsView(app: app)),
+          home: SizedBox(width: 1100, height: 640, child: MacRecordingsView(app: app)),
         ),
       );
       await tester.pump();
-      expect(find.text('2024-07-30 15-46.m4a'), findsOneWidget);
+      expect(find.text('2024-07-30 15-46.m4a'), findsAtLeastNWidgets(1));
 
-      await tester.enterText(find.byType(CupertinoTextField).first, 'Warsaw');
+      // Prefix field lives in the right-hand inspector
+      final prefixField = find.widgetWithText(
+        CupertinoTextField,
+        'Optional (e.g. Warsaw)',
+      );
+      await tester.enterText(prefixField, 'Warsaw');
       await tester.pump();
-      expect(find.text('Warsaw - 2024-07-30 15-46.m4a'), findsOneWidget);
+      expect(find.text('Warsaw - 2024-07-30 15-46.m4a'), findsAtLeastNWidgets(1));
 
       // Open template editor and switch to Pixel-style localized date template
       await tester.tap(find.text('Edit template'));
@@ -526,19 +637,116 @@ void main() {
         prefix: '',
         templatePattern: '{D} {MMM} {YYYY}',
         monthLocale: 'pl',
+        guessPlaceFromPhotos: true,
+      );
+      app.recordings.placeGuesses[app.recordings.items.first.devicePath] =
+          const PlaceGuess(
+        place: 'Tokyo',
+        countryCode: 'JP',
+        latitude: 35.6684,
+        longitude: 139.7049,
+        timeDelta: Duration(minutes: 14),
+        photoPath: '/sdcard/DCIM/Camera/PXL_20240730.jpg',
+      );
+      await tester.pumpWidget(
+        CupertinoApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SizedBox(width: 1100, height: 640, child: MacRecordingsView(app: app)),
+        ),
       );
       await tester.pump();
-      expect(find.text('30 Lip 2024.m4a'), findsOneWidget);
+      // Guessed place renders as highlighted RichText + location pill in list
+      expect(find.textContaining('Tokyo · 14m away'), findsOneWidget);
 
       await tester.pumpWidget(
         FluentApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: SizedBox(width: 1000, height: 600, child: WinRecordingsView(app: app)),
+          home: SizedBox(width: 1100, height: 640, child: WinRecordingsView(app: app)),
         ),
       );
       await tester.pump();
-      expect(find.text('30 Lip 2024.m4a'), findsOneWidget);
+      expect(find.textContaining('Tokyo · 14m away'), findsOneWidget);
+    });
+
+    test('Photo-GPS EXIF parser, bundled offline geocoder, and place matching',
+        () async {
+      // 1. EXIF GPS parser works for both little-endian & big-endian JPEGs.
+      final tokyoJpeg = _buildSyntheticGpsJpeg(35.6684, 139.7049);
+      final warsawJpeg = _buildSyntheticGpsJpeg(
+        52.1950,
+        21.0200,
+        endian: Endian.big,
+      );
+      final c1 = ExifGpsParser.parseJpegBytes(tokyoJpeg)!;
+      expect(c1.latitude, closeTo(35.6684, 0.001));
+      expect(c1.longitude, closeTo(139.7049, 0.001));
+      final c2 = ExifGpsParser.parseJpegBytes(warsawJpeg)!;
+      expect(c2.latitude, closeTo(52.1950, 0.001));
+      expect(c2.longitude, closeTo(21.0200, 0.001));
+
+      // 2. Bundled offline cities asset resolves real coordinates accurately.
+      final gzBytes = await File('assets/geo_cities.tsv.gz').readAsBytes();
+      final geocoder = OfflineGeocoder.fromGzipTsvBytes(gzBytes);
+      expect(geocoder.lookup(35.6684, 139.7049)?.name, 'Tokyo');
+      expect(geocoder.lookup(52.1950, 21.0200)?.name, 'Warsaw');
+      expect(geocoder.lookup(50.0647, 19.9450)?.name, 'Kraków');
+      expect(geocoder.lookup(49.2992, 19.9496)?.name, 'Zakopane');
+
+      // 3. End-to-end RecordingsController place matching & filename segments.
+      final recTime = DateTime(2026, 4, 3, 12, 0, 0);
+      final entry = RecordingEntry(
+        devicePath: '/sdcard/Recordings/3 kwi o 12_00.m4a',
+        originalName: '3 kwi o 12_00.m4a',
+        sizeBytes: 5000,
+        durationMs: 120000,
+        recordedAt: recTime,
+        isPixelRecorder: true,
+      );
+      final photoPath = '/sdcard/DCIM/Camera/PXL_20260403_121500.jpg';
+      final adb = _FakeRecorderAdb(
+        Uint8List(0),
+        [entry],
+        fakePhotos: [
+          PhotoTimestampEntry(
+            devicePath: photoPath,
+            takenAt: recTime.add(const Duration(minutes: 15)),
+          ),
+        ],
+        fakeHeads: {photoPath: tokyoJpeg},
+      );
+      final settings = Settings(adbPath: 'adb');
+      final controller = RecordingsController(
+        adb: adb,
+        settings: settings,
+        log: (_) {},
+      )..geocoderOverride = geocoder;
+
+      await controller.discover('ABC123');
+      controller.updateOptions(
+        templatePattern: '{D} {MMM} {YYYY}',
+        monthLocale: 'pl',
+        guessPlaceFromPhotos: true,
+      );
+      await controller.matchPlacesFromPhotos('ABC123', force: true);
+
+      expect(controller.placeGuesses[entry.devicePath]?.place, 'Tokyo');
+      final targets = controller.targetRelPaths;
+      expect(targets[entry.devicePath], '3 Kwi 2026 - Tokyo.m4a');
+
+      final segs = RecordingNamer.splitPlaceSegments(
+        targets[entry.devicePath]!,
+        'Tokyo',
+      );
+      expect(segs.length, 3);
+      expect(segs[0], (text: '3 Kwi 2026 - ', isPlace: false));
+      expect(segs[1], (text: 'Tokyo', isPlace: true));
+      expect(segs[2], (text: '.m4a', isPlace: false));
+
+      // Turning place guessing OFF cleanly removes the guessed city.
+      controller.updateOptions(guessPlaceFromPhotos: false);
+      expect(controller.targetRelPaths[entry.devicePath], '3 Kwi 2026.m4a');
     });
 
     testWidgets('QuickLookDialog displays embedded Pixel Recorder transcript',

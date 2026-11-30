@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'manifest.dart';
 import 'models.dart';
 import 'os.dart';
+import 'photo_gps_matcher.dart';
 import 'recordings_engine.dart';
 
 /// Thin wrapper around the adb CLI.
@@ -1104,6 +1105,63 @@ class AdbClient {
             pkg == 'com.google.android.apps.recorder' || isRecFlag,
       ));
     }
+    return out;
+  }
+
+  /// List camera JPEG photos (`DCIM/...`) with their capture timestamps via
+  /// MediaStore for local offline photo-GPS place matching.
+  Future<List<PhotoTimestampEntry>> listCameraPhotoTimestamps(
+    String serial,
+  ) async {
+    try {
+      const cmd = 'content query '
+          '--uri content://media/external/images/media '
+          '--projection _data:datetaken:date_modified '
+          '--where "_data LIKE \'%/DCIM/%\'" '
+          '2>/dev/null';
+      final r = await _shell(serial, cmd, timeout: const Duration(seconds: 25));
+      if (r.exitCode == 0) {
+        return parseMediaStorePhotoTimestamps(r.stdout as String);
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  /// Parse `content query --uri content://media/external/images/media` rows
+  /// into chronologically sorted [PhotoTimestampEntry] objects (JPEG only).
+  static List<PhotoTimestampEntry> parseMediaStorePhotoTimestamps(String raw) {
+    final out = <PhotoTimestampEntry>[];
+    final seen = <String>{};
+    for (final line in const LineSplitter().convert(raw)) {
+      if (!line.startsWith('Row:')) continue;
+      final fields = _parseContentQueryRow(line);
+      final rawPath = fields['_data'] ?? '';
+      if (rawPath.isEmpty || rawPath == 'NULL') continue;
+      final lower = rawPath.toLowerCase();
+      if (!lower.endsWith('.jpg') && !lower.endsWith('.jpeg')) continue;
+      final path = rawPath.startsWith('/storage/emulated/0/')
+          ? '/sdcard/${rawPath.substring('/storage/emulated/0/'.length)}'
+          : rawPath;
+      if (!seen.add(path)) continue;
+
+      final dateTakenMs = int.tryParse(fields['datetaken'] ?? '');
+      final modSec = int.tryParse(fields['date_modified'] ?? '');
+      final int epochMs;
+      if (dateTakenMs != null && dateTakenMs > 0) {
+        epochMs = dateTakenMs;
+      } else if (modSec != null && modSec > 0) {
+        epochMs = modSec * 1000;
+      } else {
+        continue;
+      }
+      out.add(
+        PhotoTimestampEntry(
+          devicePath: path,
+          takenAt: DateTime.fromMillisecondsSinceEpoch(epochMs),
+        ),
+      );
+    }
+    out.sort((a, b) => a.takenAt.compareTo(b.takenAt));
     return out;
   }
 

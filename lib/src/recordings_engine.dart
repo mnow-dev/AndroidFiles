@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'adb_client.dart';
 import 'mp4_recorder_parser.dart';
 import 'os.dart';
+import 'photo_gps_matcher.dart';
+import 'preview_service.dart';
 import 'settings.dart';
 
 /// Legacy built-in naming modes (kept for backwards compatibility with older
@@ -106,6 +108,10 @@ class RecordingNamingOptions {
   bool organizeByYearMonth;
   bool saveTranscriptTxt;
 
+  /// Opt-in offline Photo-GPS place matching: checks nearby `DCIM/` camera
+  /// photos' EXIF GPS headers and reverse-geocodes to a city name (`{place}`).
+  bool guessPlaceFromPhotos;
+
   RecordingNamingOptions({
     this.prefix = '',
     String? templatePattern,
@@ -114,6 +120,7 @@ class RecordingNamingOptions {
     List<RecordingTemplate>? savedTemplates,
     this.organizeByYearMonth = false,
     this.saveTranscriptTxt = true,
+    this.guessPlaceFromPhotos = false,
   })  : templatePattern = (templatePattern != null && templatePattern.isNotEmpty)
             ? templatePattern
             : (mode ?? RecordingNameMode.dateTime).pattern,
@@ -141,6 +148,7 @@ class RecordingNamingOptions {
           'savedTemplates': [for (final t in savedTemplates) t.toJson()],
         'organizeByYearMonth': organizeByYearMonth,
         'saveTranscriptTxt': saveTranscriptTxt,
+        if (guessPlaceFromPhotos) 'guessPlaceFromPhotos': true,
       };
 
   static RecordingNamingOptions fromJson(Map<String, dynamic> j) {
@@ -160,6 +168,7 @@ class RecordingNamingOptions {
       savedTemplates: saved,
       organizeByYearMonth: j['organizeByYearMonth'] as bool? ?? false,
       saveTranscriptTxt: j['saveTranscriptTxt'] as bool? ?? true,
+      guessPlaceFromPhotos: j['guessPlaceFromPhotos'] as bool? ?? false,
     );
   }
 }
@@ -256,6 +265,7 @@ class RecordingNamer {
     ('{mm}', 'Minute (46)'),
     ('{ss}', 'Second (18)'),
     ('{title}', 'Custom title (skips generic)'),
+    ('{place}', 'Guessed city from nearby photo GPS'),
     ('{duration}', 'Length (51m)'),
     ('{prefix}', 'Prefix box'),
     ('{orig}', 'Original filename'),
@@ -433,6 +443,7 @@ class RecordingNamer {
     RecordingEntry entry,
     RecordingNamingOptions options, {
     String? fallbackLocale,
+    String? guessedPlace,
     bool appendTime = false,
     bool appendSeconds = false,
   }) {
@@ -452,25 +463,49 @@ class RecordingNamer {
         .trim();
     final customTitle =
         isGenericTitle(entry.stem) ? '' : sanitize(entry.stem);
+    final cleanPlace =
+        options.guessPlaceFromPhotos ? sanitize(guessedPlace ?? '') : '';
     final durTag = shortDurationTag(entry.durationMs);
     final origStem = sanitize(entry.stem);
 
     var rendered = rawPattern;
+    final autoAppendPlace = options.guessPlaceFromPhotos &&
+        cleanPlace.isNotEmpty &&
+        !rendered.contains('{place}') &&
+        rendered.trim() != '{orig}';
 
-    // When disambiguating minute-level collisions on patterns containing {mm}
-    // (without {ss}), inject -{ss} right after {mm} so the suffix sits neatly
-    // inside the timestamp (e.g. `2024-07-30 15-46-18 - Title`).
+    // Inject time cleanly for date-only collision disambiguation BEFORE any
+    // trailing ` - {place}` suffix so `12 Paź 2026 09-15 - Tokyo` reads nicely.
+    var injectedTime = false;
     var injectedSeconds = false;
-    if (appendSeconds &&
+    if (appendTime &&
+        !rendered.contains('{HH}') &&
+        !rendered.contains('{mm}')) {
+      final timeTok = appendSeconds ? '{HH}-{mm}-{ss}' : '{HH}-{mm}';
+      if (rendered.contains('{YYYY}')) {
+        rendered = rendered.replaceFirst('{YYYY}', '{YYYY} $timeTok');
+      } else {
+        rendered = '$rendered $timeTok';
+      }
+      injectedTime = true;
+      if (appendSeconds) injectedSeconds = true;
+    } else if (appendSeconds &&
         !rendered.contains('{ss}') &&
         rendered.contains('{mm}')) {
       rendered = rendered.replaceFirst('{mm}', '{mm}-{ss}');
       injectedSeconds = true;
     }
 
+    if (autoAppendPlace) {
+      rendered = '$rendered - {place}';
+    }
+
     // Strip empty optional tokens cleanly along with their surrounding glue.
     if (customTitle.isEmpty && rendered.contains('{title}')) {
       rendered = _stripEmptyOptionalToken(rendered, '{title}');
+    }
+    if (cleanPlace.isEmpty && rendered.contains('{place}')) {
+      rendered = _stripEmptyOptionalToken(rendered, '{place}');
     }
     if (durTag.isEmpty && rendered.contains('{duration}')) {
       rendered = _stripEmptyOptionalToken(rendered, '{duration}');
@@ -492,6 +527,7 @@ class RecordingNamer {
       '{mm}': two(dt.minute),
       '{ss}': two(dt.second),
       '{title}': customTitle,
+      '{place}': cleanPlace,
       '{duration}': durTag,
       '{prefix}': cleanPrefix,
       '{orig}': origStem,
@@ -505,7 +541,7 @@ class RecordingNamer {
       body = origStem.isNotEmpty ? origStem : formatDateTime(dt);
     }
 
-    if (appendTime && !rawPattern.contains('{HH}') && !rawPattern.contains('{mm}')) {
+    if (appendTime && !injectedTime && !rawPattern.contains('{HH}') && !rawPattern.contains('{mm}')) {
       final t = appendSeconds
           ? '${two(dt.hour)}-${two(dt.minute)}-${two(dt.second)}'
           : '${two(dt.hour)}-${two(dt.minute)}';
@@ -520,12 +556,32 @@ class RecordingNamer {
     return body;
   }
 
+  /// Split [filename] into styled segments so UI previews can highlight the
+  /// guessed `{place}` portion in a distinct color.
+  static List<({String text, bool isPlace})> splitPlaceSegments(
+    String filename,
+    String? guessedPlace,
+  ) {
+    final clean = sanitize(guessedPlace ?? '');
+    if (clean.isEmpty) return [(text: filename, isPlace: false)];
+    final idx = filename.lastIndexOf(clean);
+    if (idx < 0) return [(text: filename, isPlace: false)];
+    return [
+      if (idx > 0) (text: filename.substring(0, idx), isPlace: false),
+      (text: filename.substring(idx, idx + clean.length), isPlace: true),
+      if (idx + clean.length < filename.length)
+        (text: filename.substring(idx + clean.length), isPlace: false),
+    ];
+  }
+
   /// Preview a template pattern against [sample] (or a representative date).
   static String previewPattern(
     String pattern, {
     String prefix = '',
     String monthLocale = '',
     String? fallbackLocale,
+    bool guessPlaceFromPhotos = false,
+    String? guessedPlace,
     RecordingEntry? sample,
   }) {
     final entry = sample ??
@@ -541,8 +597,9 @@ class RecordingNamer {
       prefix: prefix,
       templatePattern: pattern,
       monthLocale: monthLocale,
+      guessPlaceFromPhotos: guessPlaceFromPhotos,
     );
-    return '${renderStem(entry, opts, fallbackLocale: fallbackLocale)}${entry.extension}';
+    return '${renderStem(entry, opts, fallbackLocale: fallbackLocale, guessedPlace: guessedPlace)}${entry.extension}';
   }
 
   /// Compute collision-free target relative paths (POSIX `/` separated) for
@@ -556,12 +613,15 @@ class RecordingNamer {
     List<RecordingEntry> entries,
     RecordingNamingOptions options, {
     String? fallbackLocale,
+    Map<String, PlaceGuess>? placeGuesses,
   }) {
     String folderPrefix(RecordingEntry e) {
       if (!options.organizeByYearMonth) return '';
       final m = e.recordedAt.month.toString().padLeft(2, '0');
       return '${e.recordedAt.year}/${e.recordedAt.year}-$m/';
     }
+
+    String? placeFor(RecordingEntry e) => placeGuesses?[e.devicePath]?.place;
 
     final pat = options.templatePattern.trim().isEmpty
         ? defaultPattern
@@ -573,7 +633,12 @@ class RecordingNamer {
     final pass1 = <String, String>{};
     final counts1 = <String, int>{};
     for (final e in entries) {
-      final stem = renderStem(e, options, fallbackLocale: fallbackLocale);
+      final stem = renderStem(
+        e,
+        options,
+        fallbackLocale: fallbackLocale,
+        guessedPlace: placeFor(e),
+      );
       final rel = '${folderPrefix(e)}$stem${e.extension}';
       pass1[e.devicePath] = rel;
       final lower = rel.toLowerCase();
@@ -594,6 +659,7 @@ class RecordingNamer {
           e,
           options,
           fallbackLocale: fallbackLocale,
+          guessedPlace: placeFor(e),
           appendTime: true,
         );
         rel = '${folderPrefix(e)}$stem${e.extension}';
@@ -614,6 +680,7 @@ class RecordingNamer {
           e,
           options,
           fallbackLocale: fallbackLocale,
+          guessedPlace: placeFor(e),
           appendTime: !hasTime,
           appendSeconds: true,
         );
@@ -646,11 +713,23 @@ class RecordingsController extends ChangeNotifier {
   final Set<String> selectedPaths = {};
   final Map<String, bool> backedUpMap = {};
 
+  /// Guessed places inferred from nearby camera photos' EXIF GPS headers,
+  /// keyed by [RecordingEntry.devicePath].
+  final Map<String, PlaceGuess> placeGuesses = {};
+
+  /// Injectable geocoder override for unit tests.
+  OfflineGeocoder? geocoderOverride;
+
   /// Custom destination override; when empty, defaults to `<dest>/Recordings`.
   String customDestination = '';
 
   bool scanning = false;
   bool backingUp = false;
+  bool matchingPlaces = false;
+  int placeMatchDone = 0;
+  int placeMatchTotal = 0;
+  int _placeMatchToken = 0;
+  bool _placeMatchCompletedOnce = false;
   bool _cancelRequested = false;
   int doneCount = 0;
   int totalCount = 0;
@@ -705,6 +784,7 @@ class RecordingsController extends ChangeNotifier {
         items,
         options,
         fallbackLocale: effectiveLocale,
+        placeGuesses: options.guessPlaceFromPhotos ? placeGuesses : null,
       );
 
   List<RecordingEntry> get filteredItems {
@@ -717,6 +797,12 @@ class RecordingsController extends ChangeNotifier {
                 e.originalName.toLowerCase().contains(needle) ||
                 (targets[e.devicePath]?.toLowerCase().contains(needle) ??
                     false) ||
+                (options.guessPlaceFromPhotos &&
+                    (placeGuesses[e.devicePath]
+                            ?.place
+                            .toLowerCase()
+                            .contains(needle) ??
+                        false)) ||
                 e.relativeSubdir.toLowerCase().contains(needle)))
           e,
     ];
@@ -730,6 +816,12 @@ class RecordingsController extends ChangeNotifier {
     items = const [];
     selectedPaths.clear();
     backedUpMap.clear();
+    placeGuesses.clear();
+    _placeMatchToken++;
+    _placeMatchCompletedOnce = false;
+    matchingPlaces = false;
+    placeMatchDone = 0;
+    placeMatchTotal = 0;
     scanning = false;
     backingUp = false;
     statusText = '';
@@ -743,6 +835,8 @@ class RecordingsController extends ChangeNotifier {
     String? monthLocale,
     bool? organizeByYearMonth,
     bool? saveTranscriptTxt,
+    bool? guessPlaceFromPhotos,
+    String? serial,
     String mainBackupDest = '',
   }) {
     if (prefix != null) options.prefix = prefix;
@@ -754,6 +848,20 @@ class RecordingsController extends ChangeNotifier {
     }
     if (saveTranscriptTxt != null) {
       options.saveTranscriptTxt = saveTranscriptTxt;
+    }
+    if (guessPlaceFromPhotos != null) {
+      options.guessPlaceFromPhotos = guessPlaceFromPhotos;
+      if (!guessPlaceFromPhotos) {
+        _placeMatchToken++;
+        matchingPlaces = false;
+      } else if (serial != null &&
+          items.isNotEmpty &&
+          !matchingPlaces &&
+          !_placeMatchCompletedOnce) {
+        unawaited(
+          matchPlacesFromPhotos(serial, mainBackupDest: mainBackupDest),
+        );
+      }
     }
     unawaited(settings.save());
     unawaited(refreshBackedUpStatus(mainBackupDest));
@@ -854,12 +962,146 @@ class RecordingsController extends ChangeNotifier {
       await refreshBackedUpStatus(mainBackupDest);
       if (found.isNotEmpty) {
         log('Discovered ${found.length} voice recording(s) on phone');
+        if (options.guessPlaceFromPhotos) {
+          unawaited(
+            matchPlacesFromPhotos(
+              serial,
+              mainBackupDest: mainBackupDest,
+              force: true,
+            ),
+          );
+        }
       }
     } catch (e) {
       log('Recording discovery error: $e');
     } finally {
       scanning = false;
       notifyListeners();
+    }
+  }
+
+  /// Match each recording's timestamp against nearby `DCIM/` camera photos'
+  /// EXIF GPS headers and reverse-geocode offline to city names.
+  Future<void> matchPlacesFromPhotos(
+    String serial, {
+    String mainBackupDest = '',
+    bool force = false,
+  }) async {
+    if (items.isEmpty) return;
+    if (matchingPlaces && !force) return;
+    final token = ++_placeMatchToken;
+    matchingPlaces = true;
+    placeMatchDone = 0;
+    placeMatchTotal = items.length;
+    if (force) placeGuesses.clear();
+    notifyListeners();
+
+    try {
+      final geocoder = geocoderOverride ?? await OfflineGeocoder.loadBundled();
+      if (token != _placeMatchToken) return;
+      if (geocoder.isEmpty) {
+        log('Offline city index unavailable for place matching');
+        return;
+      }
+
+      final photos = await adb.listCameraPhotoTimestamps(serial);
+      if (token != _placeMatchToken) return;
+      if (photos.isEmpty) {
+        _placeMatchCompletedOnce = true;
+        return;
+      }
+
+      // Cache EXIF GPS per unique photo path so adjacent recordings reuse work.
+      final gpsCache = <String, GeoCoords?>{};
+      Future<GeoCoords?> readPhotoGps(PhotoTimestampEntry photo) async {
+        if (gpsCache.containsKey(photo.devicePath)) {
+          return gpsCache[photo.devicePath];
+        }
+        try {
+          // Fast path: check local backup copy first (<0.2ms, zero ADB traffic).
+          Uint8List? head;
+          final localCopy = await PreviewService.resolveLocalBackupFile(
+            photo.devicePath,
+            0,
+            mainBackupDest,
+          );
+          if (localCopy != null) {
+            final raf = await localCopy.open();
+            try {
+              head = await raf.read(65536);
+            } finally {
+              await raf.close();
+            }
+          } else {
+            head = await adb.readFileHead(
+              serial,
+              photo.devicePath,
+              maxBytes: 65536,
+            );
+          }
+          final coords = ExifGpsParser.parseJpegBytes(head);
+          gpsCache[photo.devicePath] = coords;
+          return coords;
+        } catch (_) {
+          gpsCache[photo.devicePath] = null;
+          return null;
+        }
+      }
+
+      final snapshot = List<RecordingEntry>.of(items);
+      var nextIdx = 0;
+      const workerCount = 4;
+
+      Future<void> worker() async {
+        while (true) {
+          if (token != _placeMatchToken) return;
+          final idx = nextIdx++;
+          if (idx >= snapshot.length) return;
+          final rec = snapshot[idx];
+          final candidates = PhotoGpsMatcher.findCandidatePhotos(
+            rec.recordedAt,
+            photos,
+            maxWindow: const Duration(hours: 4),
+            maxCandidates: 4,
+          );
+          for (final photo in candidates) {
+            if (token != _placeMatchToken) return;
+            final coords = await readPhotoGps(photo);
+            if (coords == null) continue;
+            final place = geocoder.lookup(coords.latitude, coords.longitude);
+            if (place != null) {
+              placeGuesses[rec.devicePath] = PlaceGuess(
+                place: place.name,
+                countryCode: place.countryCode,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+                timeDelta: rec.recordedAt.difference(photo.takenAt).abs(),
+                photoPath: photo.devicePath,
+              );
+              break;
+            }
+          }
+          placeMatchDone++;
+          if (placeMatchDone % 4 == 0 || placeMatchDone == snapshot.length) {
+            notifyListeners();
+          }
+        }
+      }
+
+      await Future.wait([for (var i = 0; i < workerCount; i++) worker()]);
+      if (token != _placeMatchToken) return;
+      _placeMatchCompletedOnce = true;
+      log(
+        'Matched ${placeGuesses.length} of ${snapshot.length} recording(s) to nearby photo GPS',
+      );
+      await refreshBackedUpStatus(mainBackupDest);
+    } catch (e) {
+      log('Photo-GPS place matching error: $e');
+    } finally {
+      if (token == _placeMatchToken) {
+        matchingPlaces = false;
+        notifyListeners();
+      }
     }
   }
 

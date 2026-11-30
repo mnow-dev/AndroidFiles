@@ -212,6 +212,8 @@ it. Project notes and the roadmap live in [NOTES.md](NOTES.md).
 ## License
 
 [MIT](LICENSE). Bundles [fluent_ui](https://pub.dev/packages/fluent_ui)
-(BSD-3-Clause, vendored under `third_party/`). The optional Explorer-drive
-feature uses [WinFsp](https://winfsp.dev) (GPLv3 with FLOSS exception),
-which users install separately.
+(BSD-3-Clause, vendored under `third_party/`) and a compact world-cities
+gazetteer derived from [GeoNames](https://www.geonames.org/) (CC-BY 4.0,
+`assets/geo_cities.tsv.gz`) for offline recording place matching. The optional
+Explorer-drive feature uses [WinFsp](https://winfsp.dev) (GPLv3 with FLOSS
+exception), which users install separately.
