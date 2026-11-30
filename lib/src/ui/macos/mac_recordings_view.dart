@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../app_controller.dart';
 import '../../backup_engine.dart' show fmtBytes;
 import '../../models.dart';
+import '../../os.dart';
 import '../../preview_service.dart';
 import '../../recordings_engine.dart';
 import '../quick_look_dialog.dart';
@@ -28,7 +29,10 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
   final _focusNode = FocusNode();
   late final TextEditingController _prefixCtrl =
       TextEditingController(text: app.recordings.options.prefix);
+  late final TextEditingController _patternCtrl =
+      TextEditingController(text: app.recordings.options.templatePattern);
   final _searchCtrl = TextEditingController();
+  bool _editingTemplate = false;
   String? _focusedPath;
 
   @override
@@ -36,28 +40,35 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
     _scroll.dispose();
     _focusNode.dispose();
     _prefixCtrl.dispose();
+    _patternCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
   void _openQuickLook(RecordingEntry target, List<RecordingEntry> list) {
     final targets = app.recordings.targetRelPaths;
+    final dest = app.recordings.effectiveDestination(app.destination.text);
     final idx = list.indexWhere((e) => e.devicePath == target.devicePath);
     final items = [
       for (final e in list)
-        PreviewItem(
-          name: targets[e.devicePath] ?? e.originalName,
-          devicePath: e.devicePath,
-          size: e.sizeBytes,
-          modified: RecordingNamer.formatDateTime(e.recordedAt),
-          backupStatus: app.recordings.backedUpMap[e.devicePath] == true
-              ? EntryBackupStatus.backedUp
-              : EntryBackupStatus.notBackedUp,
-          kind: PreviewKind.audio,
-          isChecked: () => app.recordings.selectedPaths.contains(e.devicePath),
-          onToggleChecked: () => app.recordings.toggleSelected(e.devicePath),
-          checkLabel: 'Include in backup',
-        ),
+        () {
+          final rel = targets[e.devicePath] ?? e.originalName;
+          final baseName = rel.split('/').last;
+          return PreviewItem(
+            name: baseName,
+            devicePath: e.devicePath,
+            size: e.sizeBytes,
+            modified: RecordingNamer.formatDateTime(e.recordedAt),
+            backupStatus: app.recordings.backedUpMap[e.devicePath] == true
+                ? EntryBackupStatus.backedUp
+                : EntryBackupStatus.notBackedUp,
+            kind: PreviewKind.audio,
+            isChecked: () => app.recordings.selectedPaths.contains(e.devicePath),
+            onToggleChecked: () => app.recordings.toggleSelected(e.devicePath),
+            checkLabel: 'Include in backup',
+            localBackupPath: dest.isNotEmpty ? localJoin(dest, rel) : null,
+          );
+        }(),
     ];
     showQuickLookDialog(
       context,
@@ -66,6 +77,368 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
       initialIndex: idx < 0 ? 0 : idx,
       macStyle: true,
     );
+  }
+
+  void _applyTemplatePattern(String pattern) {
+    _patternCtrl.text = pattern;
+    _patternCtrl.selection = TextSelection.collapsed(offset: pattern.length);
+    app.recordings.updateOptions(
+      templatePattern: pattern,
+      mainBackupDest: app.destination.text,
+    );
+  }
+
+  void _insertToken(String token) {
+    final text = _patternCtrl.text;
+    final sel = _patternCtrl.selection;
+    final start = sel.isValid && sel.start >= 0 ? sel.start : text.length;
+    final end = sel.isValid && sel.end >= 0 ? sel.end : text.length;
+    final needsSpace = start > 0 &&
+        !text.substring(0, start).endsWith(' ') &&
+        !text.substring(0, start).endsWith('-') &&
+        !text.substring(0, start).endsWith('_') &&
+        !text.substring(0, start).endsWith('(');
+    final insertion = needsSpace ? ' $token' : token;
+    final next = text.replaceRange(start, end, insertion);
+    _patternCtrl.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + insertion.length),
+    );
+    app.recordings.updateOptions(
+      templatePattern: next,
+      mainBackupDest: app.destination.text,
+    );
+  }
+
+  Future<void> _showTemplatePicker() async {
+    final rec = app.recordings;
+    final sample = rec.items.isNotEmpty ? rec.items.first : null;
+    await showCupertinoDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        final p = MacPalette.of(ctx);
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final builtIns = RecordingNamer.builtInTemplates;
+            final saved = rec.options.savedTemplates;
+            final activePat = rec.options.templatePattern;
+
+            Widget templateTile(RecordingTemplate t) {
+              final active = t.pattern == activePat;
+              final example = RecordingNamer.previewPattern(
+                t.pattern,
+                prefix: rec.options.prefix,
+                monthLocale: rec.options.monthLocale,
+                fallbackLocale: rec.effectiveLocale,
+                sample: sample,
+              );
+              return MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: () {
+                    _applyTemplatePattern(t.pattern);
+                    Navigator.pop(ctx);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    margin: const EdgeInsets.only(bottom: 2),
+                    decoration: BoxDecoration(
+                      color: active
+                          ? p.surfaceSelected
+                          : const Color(0x00000000),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                t.name,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: active
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: p.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                '$example   ·   ${t.pattern}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: p.textTertiary,
+                                  fontFamily: macMonoFont,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (active)
+                          Icon(
+                            CupertinoIcons.checkmark,
+                            size: 13,
+                            color: p.green,
+                          ),
+                        if (!t.builtIn) ...[
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: () {
+                              rec.deleteTemplate(
+                                t.id,
+                                mainBackupDest: app.destination.text,
+                              );
+                              setDialogState(() {});
+                            },
+                            child: Tooltip(
+                              message: 'Delete template',
+                              child: Icon(
+                                CupertinoIcons.trash,
+                                size: 13,
+                                color: p.textTertiary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return MacDialogFrame(
+              title: 'Filename Templates',
+              maxWidth: 460,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 4),
+                        child: Text(
+                          'BUILT-IN PRESETS',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.5,
+                            color: p.textTertiary,
+                          ),
+                        ),
+                      ),
+                      for (final t in builtIns) templateTile(t),
+                      if (saved.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, bottom: 4),
+                          child: Text(
+                            'SAVED TEMPLATES',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.5,
+                              color: p.textTertiary,
+                            ),
+                          ),
+                        ),
+                        for (final t in saved) templateTile(t),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                MacPushButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    setState(() => _editingTemplate = true);
+                  },
+                  child: const Text('Customize…'),
+                ),
+                MacPushButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Close'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showMonthLocalePicker() async {
+    final rec = app.recordings;
+    await showCupertinoDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        final p = MacPalette.of(ctx);
+        return MacDialogFrame(
+          title: 'Month Name Language',
+          maxWidth: 300,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 300),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final (code, label) in RecordingNamer.monthLocaleChoices)
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () {
+                        rec.updateOptions(
+                          monthLocale: code,
+                          mainBackupDest: app.destination.text,
+                        );
+                        Navigator.pop(ctx);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: rec.options.monthLocale == code
+                              ? p.surfaceSelected
+                              : const Color(0x00000000),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: rec.options.monthLocale == code
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: p.textPrimary,
+                                ),
+                              ),
+                            ),
+                            if (rec.options.monthLocale == code)
+                              Icon(
+                                CupertinoIcons.checkmark,
+                                size: 13,
+                                color: p.green,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            MacPushButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showSaveTemplateDialog() async {
+    final rec = app.recordings;
+    final pat = _patternCtrl.text.trim();
+    if (pat.isEmpty) return;
+    final nameCtrl = TextEditingController(
+      text: rec.activeTemplate?.builtIn == false
+          ? rec.activeTemplate!.name
+          : '',
+    );
+    await showCupertinoDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        final p = MacPalette.of(ctx);
+        final preview = RecordingNamer.previewPattern(
+          pat,
+          prefix: rec.options.prefix,
+          monthLocale: rec.options.monthLocale,
+          fallbackLocale: rec.effectiveLocale,
+          sample: rec.items.isNotEmpty ? rec.items.first : null,
+        );
+        return MacDialogFrame(
+          title: 'Save Filename Template',
+          maxWidth: 380,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Template name',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: p.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 5),
+              MacTextField(
+                controller: nameCtrl,
+                placeholder: 'e.g. Polish Pixel Date',
+                autofocus: true,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Pattern: $pat',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontFamily: macMonoFont,
+                  color: p.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Preview: $preview',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: p.green,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            MacPushButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            MacPrimaryButton(
+              expand: false,
+              height: 26,
+              onPressed: () {
+                rec.saveTemplate(
+                  nameCtrl.text,
+                  pat,
+                  mainBackupDest: app.destination.text,
+                );
+                Navigator.pop(ctx);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+    nameCtrl.dispose();
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -196,7 +569,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
               ),
             ),
 
-            // Naming + destination controls
+            // Naming + template + destination controls
             Container(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
               decoration: BoxDecoration(
@@ -206,69 +579,246 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        'Prefix:',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: p.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      SizedBox(
-                        width: 175,
-                        child: CupertinoTextField(
-                          controller: _prefixCtrl,
-                          onChanged: (v) => rec.updateOptions(
-                            prefix: v,
-                            mainBackupDest: app.destination.text,
-                          ),
-                          placeholder: 'Optional (e.g. Warsaw)',
-                          placeholderStyle: TextStyle(
-                            fontSize: 11.5,
-                            color: p.textTertiary,
-                          ),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: p.textPrimary,
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: p.controlBg,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: p.border, width: 0.75),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: MacSegmentedControl<RecordingNameMode>(
-                          value: opts.mode,
-                          items: const [
-                            (RecordingNameMode.dateTime, '2024-07-30 15-46'),
-                            (
-                              RecordingNameMode.dateTimeWithCustomTitle,
-                              '+ Title'
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Template:',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: p.textSecondary,
                             ),
-                            (
-                              RecordingNameMode.dateTimeWithDuration,
-                              '+ Duration'
+                          ),
+                          const SizedBox(width: 6),
+                          MacPushButton(
+                            onPressed: _showTemplatePicker,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 210),
+                                  child: Text(
+                                    () {
+                                      final active = rec.activeTemplate;
+                                      final sample =
+                                          RecordingNamer.previewPattern(
+                                        opts.templatePattern,
+                                        prefix: '',
+                                        monthLocale: opts.monthLocale,
+                                        fallbackLocale: rec.effectiveLocale,
+                                        sample: rec.items.isNotEmpty
+                                            ? rec.items.first
+                                            : null,
+                                      );
+                                      final label = active?.name ?? 'Custom';
+                                      return '$label ($sample)';
+                                    }(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Icon(
+                                  CupertinoIcons.chevron_up_chevron_down,
+                                  size: 10.5,
+                                  color: p.textSecondary,
+                                ),
+                              ],
                             ),
-                            (RecordingNameMode.original, 'Original'),
-                          ],
-                          onChanged: (m) => rec.updateOptions(
-                            mode: m,
-                            mainBackupDest: app.destination.text,
+                          ),
+                        ],
+                      ),
+                      _MacTogglePill(
+                        label: _editingTemplate ? 'Hide editor' : 'Edit template',
+                        active: _editingTemplate,
+                        onTap: () {
+                          if (!_editingTemplate &&
+                              _patternCtrl.text != opts.templatePattern) {
+                            _patternCtrl.text = opts.templatePattern;
+                          }
+                          setState(() => _editingTemplate = !_editingTemplate);
+                        },
+                      ),
+                      if (opts.templatePattern.contains('{MMM}') ||
+                          opts.templatePattern.contains('{MMMM}'))
+                        Tooltip(
+                          message: 'Language for month names ({MMM} / {MMMM})',
+                          child: MacPushButton(
+                            onPressed: _showMonthLocalePicker,
+                            child: Text(
+                              opts.monthLocale.isEmpty
+                                  ? 'Month: Auto'
+                                  : 'Month: ${opts.monthLocale.toUpperCase()}',
+                            ),
                           ),
                         ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Prefix:',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          SizedBox(
+                            width: 155,
+                            child: CupertinoTextField(
+                              controller: _prefixCtrl,
+                              onChanged: (v) => rec.updateOptions(
+                                prefix: v,
+                                mainBackupDest: app.destination.text,
+                              ),
+                              placeholder: 'Optional (e.g. Warsaw)',
+                              placeholderStyle: TextStyle(
+                                fontSize: 11.5,
+                                color: p.textTertiary,
+                              ),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: p.textPrimary,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.controlBg,
+                                borderRadius: BorderRadius.circular(6),
+                                border:
+                                    Border.all(color: p.border, width: 0.75),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
+                  if (_editingTemplate) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: p.windowBg,
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: p.border, width: 0.75),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CupertinoTextField(
+                                  controller: _patternCtrl,
+                                  onChanged: (v) => rec.updateOptions(
+                                    templatePattern: v,
+                                    mainBackupDest: app.destination.text,
+                                  ),
+                                  placeholder: '{D} {MMM} {YYYY} {HH}-{mm}',
+                                  placeholderStyle: TextStyle(
+                                    fontSize: 11.5,
+                                    fontFamily: macMonoFont,
+                                    color: p.textTertiary,
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontFamily: macMonoFont,
+                                    color: p.textPrimary,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.controlBg,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border:
+                                        Border.all(color: p.border, width: 0.75),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              MacPushButton(
+                                onPressed: _showSaveTemplateDialog,
+                                child: const Text('Save template…'),
+                              ),
+                              if (rec.activeTemplate != null &&
+                                  !rec.activeTemplate!.builtIn) ...[
+                                const SizedBox(width: 6),
+                                MacPushButton(
+                                  onPressed: () => rec.deleteTemplate(
+                                    rec.activeTemplate!.id,
+                                    mainBackupDest: app.destination.text,
+                                  ),
+                                  child: const Text('Delete'),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 7),
+                          Wrap(
+                            spacing: 5,
+                            runSpacing: 5,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Insert:',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: p.textTertiary,
+                                ),
+                              ),
+                              for (final (tok, hint)
+                                  in RecordingNamer.availableTokens)
+                                Tooltip(
+                                  message: hint,
+                                  child: MouseRegion(
+                                    cursor: SystemMouseCursors.click,
+                                    child: GestureDetector(
+                                      onTap: () => _insertToken(tok),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: p.segTrack,
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                          border: Border.all(
+                                            color: p.border,
+                                            width: 0.75,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          tok,
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontFamily: macMonoFont,
+                                            color: p.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Row(
                     children: [

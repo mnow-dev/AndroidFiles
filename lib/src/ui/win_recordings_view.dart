@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../app_controller.dart';
 import '../backup_engine.dart' show fmtBytes;
 import '../models.dart';
+import '../os.dart';
 import '../preview_service.dart';
 import '../recordings_engine.dart';
 import 'quick_look_dialog.dart';
@@ -27,7 +28,10 @@ class _WinRecordingsViewState extends State<WinRecordingsView> {
   final _focusNode = FocusNode();
   late final TextEditingController _prefixCtrl =
       TextEditingController(text: app.recordings.options.prefix);
+  late final TextEditingController _patternCtrl =
+      TextEditingController(text: app.recordings.options.templatePattern);
   final _searchCtrl = TextEditingController();
+  bool _editingTemplate = false;
   String? _focusedPath;
 
   @override
@@ -35,28 +39,35 @@ class _WinRecordingsViewState extends State<WinRecordingsView> {
     _scroll.dispose();
     _focusNode.dispose();
     _prefixCtrl.dispose();
+    _patternCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
   void _openQuickLook(RecordingEntry target, List<RecordingEntry> list) {
     final targets = app.recordings.targetRelPaths;
+    final dest = app.recordings.effectiveDestination(app.destination.text);
     final idx = list.indexWhere((e) => e.devicePath == target.devicePath);
     final items = [
       for (final e in list)
-        PreviewItem(
-          name: targets[e.devicePath] ?? e.originalName,
-          devicePath: e.devicePath,
-          size: e.sizeBytes,
-          modified: RecordingNamer.formatDateTime(e.recordedAt),
-          backupStatus: app.recordings.backedUpMap[e.devicePath] == true
-              ? EntryBackupStatus.backedUp
-              : EntryBackupStatus.notBackedUp,
-          kind: PreviewKind.audio,
-          isChecked: () => app.recordings.selectedPaths.contains(e.devicePath),
-          onToggleChecked: () => app.recordings.toggleSelected(e.devicePath),
-          checkLabel: 'Include in backup',
-        ),
+        () {
+          final rel = targets[e.devicePath] ?? e.originalName;
+          final baseName = rel.split('/').last;
+          return PreviewItem(
+            name: baseName,
+            devicePath: e.devicePath,
+            size: e.sizeBytes,
+            modified: RecordingNamer.formatDateTime(e.recordedAt),
+            backupStatus: app.recordings.backedUpMap[e.devicePath] == true
+                ? EntryBackupStatus.backedUp
+                : EntryBackupStatus.notBackedUp,
+            kind: PreviewKind.audio,
+            isChecked: () => app.recordings.selectedPaths.contains(e.devicePath),
+            onToggleChecked: () => app.recordings.toggleSelected(e.devicePath),
+            checkLabel: 'Include in backup',
+            localBackupPath: dest.isNotEmpty ? localJoin(dest, rel) : null,
+          );
+        }(),
     ];
     showQuickLookDialog(
       context,
@@ -65,6 +76,113 @@ class _WinRecordingsViewState extends State<WinRecordingsView> {
       initialIndex: idx < 0 ? 0 : idx,
       macStyle: false,
     );
+  }
+
+  void _applyTemplatePattern(String pattern) {
+    _patternCtrl.text = pattern;
+    _patternCtrl.selection = TextSelection.collapsed(offset: pattern.length);
+    app.recordings.updateOptions(
+      templatePattern: pattern,
+      mainBackupDest: app.destination.text,
+    );
+  }
+
+  void _insertToken(String token) {
+    final text = _patternCtrl.text;
+    final sel = _patternCtrl.selection;
+    final start = sel.isValid && sel.start >= 0 ? sel.start : text.length;
+    final end = sel.isValid && sel.end >= 0 ? sel.end : text.length;
+    final needsSpace = start > 0 &&
+        !text.substring(0, start).endsWith(' ') &&
+        !text.substring(0, start).endsWith('-') &&
+        !text.substring(0, start).endsWith('_') &&
+        !text.substring(0, start).endsWith('(');
+    final insertion = needsSpace ? ' $token' : token;
+    final next = text.replaceRange(start, end, insertion);
+    _patternCtrl.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + insertion.length),
+    );
+    app.recordings.updateOptions(
+      templatePattern: next,
+      mainBackupDest: app.destination.text,
+    );
+  }
+
+  Future<void> _showSaveTemplateDialog() async {
+    final rec = app.recordings;
+    final pat = _patternCtrl.text.trim();
+    if (pat.isEmpty) return;
+    final nameCtrl = TextEditingController(
+      text: rec.activeTemplate?.builtIn == false
+          ? rec.activeTemplate!.name
+          : '',
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final p = WinPalette.of(ctx);
+        final preview = RecordingNamer.previewPattern(
+          pat,
+          prefix: rec.options.prefix,
+          monthLocale: rec.options.monthLocale,
+          fallbackLocale: rec.effectiveLocale,
+          sample: rec.items.isNotEmpty ? rec.items.first : null,
+        );
+        return ContentDialog(
+          title: const Text('Save Filename Template'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Template name'),
+              const SizedBox(height: 6),
+              TextBox(
+                controller: nameCtrl,
+                placeholder: 'e.g. Polish Pixel Date',
+                autofocus: true,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Pattern: $pat',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontFamily: winMonoFont,
+                  color: p.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Preview: $preview',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.accentSoftFg,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            Button(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                rec.saveTemplate(
+                  nameCtrl.text,
+                  pat,
+                  mainBackupDest: app.destination.text,
+                );
+                Navigator.pop(ctx);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+    nameCtrl.dispose();
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -193,7 +311,7 @@ class _WinRecordingsViewState extends State<WinRecordingsView> {
                 ),
               ),
 
-              // Naming + destination controls
+              // Naming + template + destination controls
               Container(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                 decoration: BoxDecoration(
@@ -212,6 +330,90 @@ class _WinRecordingsViewState extends State<WinRecordingsView> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
+                              'Template:',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: p.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 245,
+                              child: ComboBox<String>(
+                                value: rec.activeTemplate?.id,
+                                placeholder: Text(
+                                  'Custom (${opts.templatePattern})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                isExpanded: true,
+                                items: [
+                                  for (final t in rec.allTemplates)
+                                    ComboBoxItem<String>(
+                                      value: t.id,
+                                      child: Text(
+                                        '${t.name} (${RecordingNamer.previewPattern(t.pattern, monthLocale: opts.monthLocale, fallbackLocale: rec.effectiveLocale, sample: rec.items.isNotEmpty ? rec.items.first : null)})',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (id) {
+                                  final hit = rec.allTemplates
+                                      .where((t) => t.id == id)
+                                      .firstOrNull;
+                                  if (hit != null) {
+                                    _applyTemplatePattern(hit.pattern);
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        Button(
+                          onPressed: () {
+                            if (!_editingTemplate &&
+                                _patternCtrl.text != opts.templatePattern) {
+                              _patternCtrl.text = opts.templatePattern;
+                            }
+                            setState(
+                                () => _editingTemplate = !_editingTemplate);
+                          },
+                          child: Text(
+                            _editingTemplate ? 'Hide editor' : 'Edit template',
+                          ),
+                        ),
+                        if (opts.templatePattern.contains('{MMM}') ||
+                            opts.templatePattern.contains('{MMMM}'))
+                          SizedBox(
+                            width: 145,
+                            child: ComboBox<String>(
+                              value: opts.monthLocale,
+                              isExpanded: true,
+                              items: [
+                                for (final (code, label)
+                                    in RecordingNamer.monthLocaleChoices)
+                                  ComboBoxItem<String>(
+                                    value: code,
+                                    child: Text(
+                                      code.isEmpty ? 'Month: Auto' : label,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (code) {
+                                if (code != null) {
+                                  rec.updateOptions(
+                                    monthLocale: code,
+                                    mainBackupDest: app.destination.text,
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
                               'Prefix:',
                               style: TextStyle(
                                 fontSize: 11.5,
@@ -221,7 +423,7 @@ class _WinRecordingsViewState extends State<WinRecordingsView> {
                             ),
                             const SizedBox(width: 8),
                             SizedBox(
-                              width: 175,
+                              width: 165,
                               height: 28,
                               child: TextBox(
                                 controller: _prefixCtrl,
@@ -231,39 +433,6 @@ class _WinRecordingsViewState extends State<WinRecordingsView> {
                                   prefix: v,
                                   mainBackupDest: app.destination.text,
                                 ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Format:',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: p.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              width: 215,
-                              child: ComboBox<RecordingNameMode>(
-                                value: opts.mode,
-                                isExpanded: true,
-                                items: [
-                                  for (final m in RecordingNameMode.values)
-                                    ComboBoxItem(value: m, child: Text(m.label)),
-                                ],
-                                onChanged: (m) {
-                                  if (m != null) {
-                                    rec.updateOptions(
-                                      mode: m,
-                                      mainBackupDest: app.destination.text,
-                                    );
-                                  }
-                                },
                               ),
                             ),
                           ],
@@ -286,6 +455,105 @@ class _WinRecordingsViewState extends State<WinRecordingsView> {
                         ),
                       ],
                     ),
+                    if (_editingTemplate) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: p.cardBg,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 30,
+                                    child: TextBox(
+                                      controller: _patternCtrl,
+                                      placeholder: '{D} {MMM} {YYYY} {HH}-{mm}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontFamily: winMonoFont,
+                                      ),
+                                      onChanged: (v) => rec.updateOptions(
+                                        templatePattern: v,
+                                        mainBackupDest: app.destination.text,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Button(
+                                  onPressed: _showSaveTemplateDialog,
+                                  child: const Text('Save template…'),
+                                ),
+                                if (rec.activeTemplate != null &&
+                                    !rec.activeTemplate!.builtIn) ...[
+                                  const SizedBox(width: 6),
+                                  Button(
+                                    onPressed: () => rec.deleteTemplate(
+                                      rec.activeTemplate!.id,
+                                      mainBackupDest: app.destination.text,
+                                    ),
+                                    child: const Text('Delete'),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 7),
+                            Wrap(
+                              spacing: 5,
+                              runSpacing: 5,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'Insert:',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: p.textTertiary,
+                                  ),
+                                ),
+                                for (final (tok, hint)
+                                    in RecordingNamer.availableTokens)
+                                  Tooltip(
+                                    message: hint,
+                                    child: MouseRegion(
+                                      cursor: SystemMouseCursors.click,
+                                      child: GestureDetector(
+                                        onTap: () => _insertToken(tok),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: p.cardSubBg,
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                            border: Border.all(color: p.border),
+                                          ),
+                                          child: Text(
+                                            tok,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontFamily: winMonoFont,
+                                              color: p.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Row(
                       children: [

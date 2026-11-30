@@ -114,9 +114,8 @@ class NativeQuickLookWindow {
     }
 
     // Fast path: check local backup before even showing a spinner!
-    final localBackup = await PreviewService.resolveLocalBackupFile(
-      item.devicePath,
-      item.size,
+    final localBackup = await PreviewService.resolveLocalBackupForItem(
+      item,
       app.destination.text,
     );
     if (token != _loadToken) return;

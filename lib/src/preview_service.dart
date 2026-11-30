@@ -42,6 +42,10 @@ class PreviewItem {
   final VoidCallback? onToggleChecked;
   final String? checkLabel;
 
+  /// Optional known local path when a file was backed up under a renamed
+  /// filename (e.g., formatted voice recordings).
+  final String? localBackupPath;
+
   PreviewItem({
     required this.name,
     required this.devicePath,
@@ -52,6 +56,7 @@ class PreviewItem {
     this.isChecked,
     this.onToggleChecked,
     this.checkLabel,
+    this.localBackupPath,
   }) : kind = kind ?? PreviewService.classifyKind(name);
 }
 
@@ -191,6 +196,23 @@ class PreviewService {
     return dir;
   }
 
+  /// Resolve a matching local backup copy for [item], checking an explicit
+  /// [PreviewItem.localBackupPath] first before probing [destRoot].
+  static Future<File?> resolveLocalBackupForItem(
+    PreviewItem item,
+    String? destRoot,
+  ) async {
+    final explicit = item.localBackupPath?.trim() ?? '';
+    if (explicit.isNotEmpty) {
+      final st = await FileStat.stat(explicit);
+      if (st.type == FileSystemEntityType.file &&
+          (item.size <= 0 || st.size == item.size)) {
+        return File(explicit);
+      }
+    }
+    return resolveLocalBackupFile(item.devicePath, item.size, destRoot);
+  }
+
   /// Resolve a matching local backup copy of [devicePath] under [destRoot],
   /// supporting mirror, latest timestamped snapshot, external `SD-<UUID>/`,
   /// and nested subfolder backups (e.g. `<dest>/Camera/a.jpg`).
@@ -268,11 +290,7 @@ class PreviewService {
     bool forceDownload = false,
   }) async {
     try {
-      final localBackup = await resolveLocalBackupFile(
-        item.devicePath,
-        item.size,
-        destRoot,
-      );
+      final localBackup = await resolveLocalBackupForItem(item, destRoot);
 
       if (isTextLike(item.kind)) {
         return await _loadTextPreview(serial, item, localBackup: localBackup);
@@ -558,11 +576,7 @@ class PreviewService {
     PreviewItem item, {
     String? destRoot,
   }) async {
-    final localBackup = await resolveLocalBackupFile(
-      item.devicePath,
-      item.size,
-      destRoot,
-    );
+    final localBackup = await resolveLocalBackupForItem(item, destRoot);
     if (localBackup != null) return localBackup;
     final cached = await _cacheFileFor(serial, item);
     if (await cached.exists() &&

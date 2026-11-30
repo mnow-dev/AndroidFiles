@@ -154,6 +154,7 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
   private let openButton = NSButton()
 
   // Main stage
+  private let previewHost = NSView()
   private var previewView: QLPreviewView?
   private let overlayContainer = NSView()
   private let spinner = NSProgressIndicator()
@@ -183,7 +184,44 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
   }
 
   deinit {
+    teardownPreviewView()
     removeKeyMonitor()
+  }
+
+  private func ensurePreviewView() -> QLPreviewView? {
+    if let existing = previewView { return existing }
+    let frame = previewHost.bounds.width > 1 && previewHost.bounds.height > 1
+        ? previewHost.bounds
+        : NSRect(x: 0, y: 0, width: 640, height: 480)
+    guard let ql = QLPreviewView(frame: frame, style: .normal) else {
+      return nil
+    }
+    // Critical: by default QLPreviewView closes itself permanently when its
+    // window closes, and any subsequent setPreviewItem: triggers _QLCrash
+    // (SIGABRT). Manage its lifecycle explicitly instead.
+    ql.shouldCloseWithWindow = false
+    ql.autostarts = true
+    ql.translatesAutoresizingMaskIntoConstraints = false
+    previewHost.addSubview(ql)
+    NSLayoutConstraint.activate([
+      ql.leadingAnchor.constraint(equalTo: previewHost.leadingAnchor),
+      ql.trailingAnchor.constraint(equalTo: previewHost.trailingAnchor),
+      ql.topAnchor.constraint(equalTo: previewHost.topAnchor),
+      ql.bottomAnchor.constraint(equalTo: previewHost.bottomAnchor),
+    ])
+    previewHost.layoutSubtreeIfNeeded()
+    self.previewView = ql
+    return ql
+  }
+
+  private func teardownPreviewView() {
+    guard let ql = previewView else { return }
+    self.previewView = nil
+    if ql.previewItem != nil {
+      ql.previewItem = nil
+    }
+    ql.close()
+    ql.removeFromSuperview()
   }
 
   private func ensureWindow() -> NSWindow {
@@ -269,22 +307,7 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
     let stage = NSView()
     stage.translatesAutoresizingMaskIntoConstraints = false
 
-    let previewHost = NSView()
     previewHost.translatesAutoresizingMaskIntoConstraints = false
-
-    let qlView = QLPreviewView(frame: .zero, style: .normal)
-    qlView?.autostarts = true
-    qlView?.translatesAutoresizingMaskIntoConstraints = false
-    if let qlView = qlView {
-      previewHost.addSubview(qlView)
-      NSLayoutConstraint.activate([
-        qlView.leadingAnchor.constraint(equalTo: previewHost.leadingAnchor),
-        qlView.trailingAnchor.constraint(equalTo: previewHost.trailingAnchor),
-        qlView.topAnchor.constraint(equalTo: previewHost.topAnchor),
-        qlView.bottomAnchor.constraint(equalTo: previewHost.bottomAnchor),
-      ])
-    }
-    self.previewView = qlView
 
     transcriptDivider.boxType = .separator
     transcriptDivider.translatesAutoresizingMaskIntoConstraints = false
@@ -356,6 +379,7 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
       previewHost.topAnchor.constraint(equalTo: stage.topAnchor),
       previewHost.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
       previewHost.trailingAnchor.constraint(equalTo: transcriptDivider.leadingAnchor),
+      previewHost.widthAnchor.constraint(greaterThanOrEqualToConstant: 280),
 
       transcriptDivider.topAnchor.constraint(equalTo: stage.topAnchor),
       transcriptDivider.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
@@ -523,7 +547,8 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
       transcriptTextView.string = tr
       transcriptPane.isHidden = false
       transcriptDivider.isHidden = false
-      transcriptWidthConstraint?.constant = 380
+      let paneW = min(380, max(240, floor(win.contentLayoutRect.width * 0.42)))
+      transcriptWidthConstraint?.constant = paneW
     } else {
       transcriptPane.isHidden = true
       transcriptDivider.isHidden = true
@@ -551,8 +576,19 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
       hintLabel.stringValue = isMedia ? "Esc close" : "Space / Esc close"
     }
 
+    // Bring window on screen and lay out before touching QLPreviewView so
+    // it always has a live window and non-zero bounds.
+    if !win.isVisible {
+      win.makeKeyAndOrderFront(nil)
+    } else {
+      win.orderFront(nil)
+    }
+    win.contentView?.layoutSubtreeIfNeeded()
+
     if loading {
-      previewView?.previewItem = nil
+      if previewView?.previewItem != nil {
+        previewView?.previewItem = nil
+      }
       overlayContainer.isHidden = false
       overlayContainer.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
       spinner.startAnimation(nil)
@@ -561,9 +597,11 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
     } else if let path = filePath, FileManager.default.fileExists(atPath: path) {
       spinner.stopAnimation(nil)
       overlayContainer.isHidden = true
-      previewView?.previewItem = URL(fileURLWithPath: path) as NSURL
+      ensurePreviewView()?.previewItem = URL(fileURLWithPath: path) as NSURL
     } else {
-      previewView?.previewItem = nil
+      if previewView?.previewItem != nil {
+        previewView?.previewItem = nil
+      }
       spinner.stopAnimation(nil)
       overlayContainer.isHidden = false
       overlayContainer.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
@@ -575,21 +613,15 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
         promptButton.isHidden = true
       }
     }
-
-    if !win.isVisible {
-      win.makeKeyAndOrderFront(nil)
-    } else {
-      win.orderFront(nil)
-    }
   }
 
   func closeWindow() {
-    previewView?.previewItem = nil
+    teardownPreviewView()
     window?.orderOut(nil)
   }
 
   func windowWillClose(_ notification: Notification) {
-    previewView?.previewItem = nil
+    teardownPreviewView()
     channel.invokeMethod("onClosed", arguments: nil)
   }
 

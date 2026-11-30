@@ -267,6 +267,104 @@ void main() {
       expect(disambiguated[sameMin[1].devicePath], '2024-07-30 15-46-42.m4a');
     });
 
+    test('supports localized Pixel-like date templates ("12 Paź 2026") and custom saved templates',
+        () async {
+      final entries = [
+        RecordingEntry(
+          devicePath: '/sdcard/Recordings/a.m4a',
+          originalName: '12 paź o\u00A009_15.m4a',
+          sizeBytes: 1000,
+          durationMs: 3060000,
+          recordedAt: DateTime(2026, 10, 12, 9, 15, 0),
+          isPixelRecorder: true,
+        ),
+        RecordingEntry(
+          devicePath: '/sdcard/Recordings/b.m4a',
+          originalName: '12 paź o\u00A016_30.m4a',
+          sizeBytes: 1200,
+          durationMs: 42000,
+          recordedAt: DateTime(2026, 10, 12, 16, 30, 0),
+          isPixelRecorder: true,
+        ),
+        RecordingEntry(
+          devicePath: '/sdcard/Recordings/c.m4a',
+          originalName: 'Band rehearsal.m4a',
+          sizeBytes: 2000,
+          durationMs: 600000,
+          recordedAt: DateTime(2026, 10, 13, 19, 0, 0),
+          isPixelRecorder: true,
+        ),
+      ];
+
+      // Polish Pixel date template: solo date stays "13 Paź 2026.m4a", same-day
+      // collisions automatically append HH-mm!
+      final plDates = RecordingNamer.buildTargetRelPaths(
+        entries,
+        RecordingNamingOptions(
+          templatePattern: '{D} {MMM} {YYYY}',
+          monthLocale: 'pl',
+        ),
+      );
+      expect(plDates[entries[0].devicePath], '12 Paź 2026 09-15.m4a');
+      expect(plDates[entries[1].devicePath], '12 Paź 2026 16-30.m4a');
+      expect(plDates[entries[2].devicePath], '13 Paź 2026.m4a');
+
+      // English locale renders "13 Oct 2026.m4a"
+      final enDates = RecordingNamer.buildTargetRelPaths(
+        [entries[2]],
+        RecordingNamingOptions(
+          templatePattern: '{D} {MMM} {YYYY}',
+          monthLocale: 'en',
+        ),
+      );
+      expect(enDates[entries[2].devicePath], '13 Oct 2026.m4a');
+
+      // Custom pattern with explicit {prefix}, {title}, and {duration} strips
+      // dangling separators when optional tokens are empty.
+      final customOpts = RecordingNamingOptions(
+        prefix: '',
+        templatePattern: '{prefix} - {D} {MMM} {YYYY} - {title} ({duration})',
+        monthLocale: 'pl',
+      );
+      final customNames = RecordingNamer.buildTargetRelPaths(
+        [entries[0], entries[2]],
+        customOpts,
+      );
+      expect(customNames[entries[0].devicePath], '12 Paź 2026 (51m).m4a');
+      expect(
+        customNames[entries[2].devicePath],
+        '13 Paź 2026 - Band rehearsal (10m).m4a',
+      );
+
+      // Persist & reload custom saved templates in Settings JSON.
+      final tmp = await Directory.systemTemp.createTemp('af_rec_tpl_');
+      addTearDown(() => tmp.delete(recursive: true));
+      final storage = File(localJoin(tmp.path, 'settings.json'));
+      final settings = Settings(adbPath: 'adb', storageFile: storage);
+      final rec = RecordingsController(
+        adb: AdbClient('adb'),
+        settings: settings,
+        log: (_) {},
+      );
+      final saved = rec.saveTemplate('Polish Pixel', '{D} {MMM} {YYYY}');
+      rec.updateOptions(monthLocale: 'pl');
+      await settings.save();
+
+      final raw = jsonDecode(await storage.readAsString()) as Map<String, dynamic>;
+      final reloaded = RecordingNamingOptions.fromJson(
+        raw['recordingNaming'] as Map<String, dynamic>,
+      );
+      expect(reloaded.templatePattern, '{D} {MMM} {YYYY}');
+      expect(reloaded.monthLocale, 'pl');
+      expect(reloaded.savedTemplates.length, 1);
+      expect(reloaded.savedTemplates.first.name, 'Polish Pixel');
+      expect(reloaded.savedTemplates.first.id, saved.id);
+
+      rec.deleteTemplate(saved.id);
+      await settings.save();
+      expect(settings.recordingNaming.savedTemplates, isEmpty);
+    });
+
     test('parseMediaStoreRecordings reads Pixel Recorder rows and datetaken',
         () {
       const raw =
@@ -420,6 +518,18 @@ void main() {
       await tester.pump();
       expect(find.text('Warsaw - 2024-07-30 15-46.m4a'), findsOneWidget);
 
+      // Open template editor and switch to Pixel-style localized date template
+      await tester.tap(find.text('Edit template'));
+      await tester.pump();
+      expect(find.text('Save template…'), findsOneWidget);
+      app.recordings.updateOptions(
+        prefix: '',
+        templatePattern: '{D} {MMM} {YYYY}',
+        monthLocale: 'pl',
+      );
+      await tester.pump();
+      expect(find.text('30 Lip 2024.m4a'), findsOneWidget);
+
       await tester.pumpWidget(
         FluentApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -428,7 +538,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Warsaw - 2024-07-30 15-46.m4a'), findsOneWidget);
+      expect(find.text('30 Lip 2024.m4a'), findsOneWidget);
     });
 
     testWidgets('QuickLookDialog displays embedded Pixel Recorder transcript',
