@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import 'adb_client.dart';
 import 'models.dart';
+import 'mp4_recorder_parser.dart';
 import 'os.dart';
 
 /// Supported Quick Look preview categories.
@@ -66,6 +67,8 @@ class PreviewData {
   final String? textContent;
   final bool truncated;
   final int? pdfPageCount;
+  final String? transcript;
+  final String? transcriptLanguage;
   final bool needsDownloadConfirm;
   final String? error;
 
@@ -77,6 +80,8 @@ class PreviewData {
     this.textContent,
     this.truncated = false,
     this.pdfPageCount,
+    this.transcript,
+    this.transcriptLanguage,
     this.needsDownloadConfirm = false,
     this.error,
   });
@@ -301,8 +306,17 @@ class PreviewService {
         );
       }
 
-      // Audio and unsupported files show instant metadata without pulling
-      // bytes unless the user clicks Open or Save Copy.
+      if (item.kind == PreviewKind.audio) {
+        return await _loadAudioPreview(
+          serial,
+          item,
+          localBackup: localBackup,
+          forceDownload: forceDownload,
+        );
+      }
+
+      // Unsupported files show instant metadata without pulling bytes unless
+      // the user clicks Open or Save Copy.
       return PreviewData(
         item: item,
         localFile: localBackup,
@@ -311,6 +325,51 @@ class PreviewService {
     } catch (e) {
       return PreviewData(item: item, error: e.toString());
     }
+  }
+
+  Future<PreviewData> _loadAudioPreview(
+    String serial,
+    PreviewItem item, {
+    File? localBackup,
+    bool forceDownload = false,
+  }) async {
+    final isM4a = item.name.toLowerCase().endsWith('.m4a');
+    File? file = localBackup;
+    var fromLocal = localBackup != null;
+
+    if (file == null && isM4a) {
+      final cached = await _cacheFileFor(serial, item);
+      if (await cached.exists() &&
+          (item.size <= 0 || await cached.length() == item.size)) {
+        file = cached;
+      } else if (!forceDownload && item.size > autoMediaLimitBytes) {
+        return PreviewData(item: item, needsDownloadConfirm: true);
+      } else {
+        await adb.pullFile(serial, item.devicePath, cached.path);
+        unawaited(_evictCacheIfNeeded());
+        file = cached;
+      }
+      fromLocal = false;
+    }
+
+    if (file != null && isM4a) {
+      final meta = await Mp4RecorderParser.parseFile(file);
+      if (meta.hasTranscript) {
+        return PreviewData(
+          item: item,
+          localFile: file,
+          fromLocalBackup: fromLocal,
+          transcript: meta.formattedTranscript(),
+          transcriptLanguage: meta.language,
+        );
+      }
+    }
+
+    return PreviewData(
+      item: item,
+      localFile: file,
+      fromLocalBackup: fromLocal,
+    );
   }
 
   Future<PreviewData> _loadTextPreview(

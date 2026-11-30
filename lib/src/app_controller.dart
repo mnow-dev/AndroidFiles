@@ -16,6 +16,7 @@ import 'keep_awake.dart';
 import 'models.dart';
 import 'os.dart';
 import 'preview_service.dart';
+import 'recordings_engine.dart';
 import 'selection.dart';
 import 'settings.dart';
 import 'sync_engine.dart';
@@ -33,6 +34,8 @@ class AppController extends ChangeNotifier {
       CleanupController(adb: adb, log: log);
   late final SyncController sync =
       SyncController(adb: adb, settings: settings, log: log);
+  late final RecordingsController recordings =
+      RecordingsController(adb: adb, settings: settings, log: log);
   late final PreviewService preview = PreviewService(adb: adb, log: log);
 
   static const rootPath = '/sdcard';
@@ -89,6 +92,7 @@ class AppController extends ChangeNotifier {
     drive.addListener(notifyListeners);
     cleanup.addListener(notifyListeners);
     sync.addListener(notifyListeners);
+    recordings.addListener(notifyListeners);
     destination.addListener(_onDestinationChanged);
     if (startPolling) {
       unawaited(_ensureAdb());
@@ -406,6 +410,7 @@ class AppController extends ChangeNotifier {
     _qrTimer?.cancel();
     engine.cancelAll();
     sync.cancel();
+    recordings.cancel();
     unawaited(drive.unmount());
     unawaited(preview.clearCache());
   }
@@ -496,6 +501,7 @@ class AppController extends ChangeNotifier {
         wifiLink = null;
         volumes = const [StorageVolume.internal];
         activeVolume = StorageVolume.internal;
+        recordings.reset();
       }
       if (selected == null) {
         final ready = found.where((d) => d.isReady).toList();
@@ -512,6 +518,12 @@ class AppController extends ChangeNotifier {
           unawaited(_loadVolumes(selected!.serial));
           unawaited(_refreshWifiLink());
           unawaited(sync.runAutoSyncForDevice(selected!));
+          unawaited(
+            recordings.discover(
+              selected!.serial,
+              mainBackupDest: destination.text,
+            ),
+          );
         }
       } else if (selected!.isReady && selected!.isWireless) {
         // Refresh Wi-Fi link speed every ~12s (4 poll ticks) while wireless.
@@ -664,10 +676,14 @@ class AppController extends ChangeNotifier {
     _rememberDevice(d.serial);
     _resetTree();
     wifiLink = null;
+    recordings.reset();
     notifyListeners();
     unawaited(expand(activeRootPath));
     unawaited(_loadVolumes(d.serial));
     unawaited(_refreshWifiLink());
+    unawaited(
+      recordings.discover(d.serial, mainBackupDest: destination.text),
+    );
   }
 
   /// Discover internal + external storage volumes on [serial].

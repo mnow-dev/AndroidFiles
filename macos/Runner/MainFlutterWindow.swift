@@ -160,6 +160,16 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
   private let statusLabel = NSTextField(wrappingLabelWithString: "")
   private let promptButton = NSButton()
 
+  // Optional Pixel Recorder embedded transcript side pane
+  private let transcriptPane = NSView()
+  private let transcriptDivider = NSBox()
+  private let transcriptHeaderLabel = NSTextField(labelWithString: "Transcript")
+  private let copyTranscriptButton = NSButton()
+  private let transcriptScroll = NSScrollView()
+  private let transcriptTextView = NSTextView()
+  private var transcriptWidthConstraint: NSLayoutConstraint?
+  private var currentTranscript: String?
+
   // Footer controls
   private let checkButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
   private let hintLabel = NSTextField(labelWithString: "")
@@ -255,23 +265,107 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
     header.addSubview(saveButton)
     header.addSubview(openButton)
 
-    // --- Main QLPreviewView stage ---
+    // --- Main QLPreviewView stage + optional right-hand Transcript pane ---
     let stage = NSView()
     stage.translatesAutoresizingMaskIntoConstraints = false
+
+    let previewHost = NSView()
+    previewHost.translatesAutoresizingMaskIntoConstraints = false
 
     let qlView = QLPreviewView(frame: .zero, style: .normal)
     qlView?.autostarts = true
     qlView?.translatesAutoresizingMaskIntoConstraints = false
     if let qlView = qlView {
-      stage.addSubview(qlView)
+      previewHost.addSubview(qlView)
       NSLayoutConstraint.activate([
-        qlView.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
-        qlView.trailingAnchor.constraint(equalTo: stage.trailingAnchor),
-        qlView.topAnchor.constraint(equalTo: stage.topAnchor),
-        qlView.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
+        qlView.leadingAnchor.constraint(equalTo: previewHost.leadingAnchor),
+        qlView.trailingAnchor.constraint(equalTo: previewHost.trailingAnchor),
+        qlView.topAnchor.constraint(equalTo: previewHost.topAnchor),
+        qlView.bottomAnchor.constraint(equalTo: previewHost.bottomAnchor),
       ])
     }
     self.previewView = qlView
+
+    transcriptDivider.boxType = .separator
+    transcriptDivider.translatesAutoresizingMaskIntoConstraints = false
+    transcriptDivider.isHidden = true
+
+    transcriptPane.translatesAutoresizingMaskIntoConstraints = false
+    transcriptPane.isHidden = true
+
+    transcriptHeaderLabel.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    transcriptHeaderLabel.textColor = .labelColor
+    transcriptHeaderLabel.translatesAutoresizingMaskIntoConstraints = false
+
+    copyTranscriptButton.title = "Copy"
+    copyTranscriptButton.bezelStyle = .rounded
+    copyTranscriptButton.controlSize = .small
+    copyTranscriptButton.target = self
+    copyTranscriptButton.action = #selector(onCopyTranscript)
+    copyTranscriptButton.translatesAutoresizingMaskIntoConstraints = false
+
+    let trHeaderSep = NSBox()
+    trHeaderSep.boxType = .separator
+    trHeaderSep.translatesAutoresizingMaskIntoConstraints = false
+
+    transcriptTextView.isEditable = false
+    transcriptTextView.isSelectable = true
+    transcriptTextView.drawsBackground = true
+    transcriptTextView.backgroundColor = .textBackgroundColor
+    transcriptTextView.textContainerInset = NSSize(width: 14, height: 14)
+    transcriptTextView.font = NSFont.systemFont(ofSize: 13)
+    transcriptTextView.textColor = .labelColor
+    transcriptTextView.isVerticallyResizable = true
+    transcriptTextView.isHorizontallyResizable = false
+    transcriptTextView.autoresizingMask = [.width]
+    transcriptTextView.textContainer?.widthTracksTextView = true
+
+    transcriptScroll.hasVerticalScroller = true
+    transcriptScroll.borderType = .noBorder
+    transcriptScroll.documentView = transcriptTextView
+    transcriptScroll.translatesAutoresizingMaskIntoConstraints = false
+
+    transcriptPane.addSubview(transcriptHeaderLabel)
+    transcriptPane.addSubview(copyTranscriptButton)
+    transcriptPane.addSubview(trHeaderSep)
+    transcriptPane.addSubview(transcriptScroll)
+
+    NSLayoutConstraint.activate([
+      transcriptHeaderLabel.leadingAnchor.constraint(equalTo: transcriptPane.leadingAnchor, constant: 14),
+      transcriptHeaderLabel.topAnchor.constraint(equalTo: transcriptPane.topAnchor, constant: 10),
+      copyTranscriptButton.trailingAnchor.constraint(equalTo: transcriptPane.trailingAnchor, constant: -12),
+      copyTranscriptButton.centerYAnchor.constraint(equalTo: transcriptHeaderLabel.centerYAnchor),
+      trHeaderSep.leadingAnchor.constraint(equalTo: transcriptPane.leadingAnchor),
+      trHeaderSep.trailingAnchor.constraint(equalTo: transcriptPane.trailingAnchor),
+      trHeaderSep.topAnchor.constraint(equalTo: transcriptHeaderLabel.bottomAnchor, constant: 9),
+      transcriptScroll.leadingAnchor.constraint(equalTo: transcriptPane.leadingAnchor),
+      transcriptScroll.trailingAnchor.constraint(equalTo: transcriptPane.trailingAnchor),
+      transcriptScroll.topAnchor.constraint(equalTo: trHeaderSep.bottomAnchor),
+      transcriptScroll.bottomAnchor.constraint(equalTo: transcriptPane.bottomAnchor),
+    ])
+
+    stage.addSubview(previewHost)
+    stage.addSubview(transcriptDivider)
+    stage.addSubview(transcriptPane)
+
+    let trWidth = transcriptPane.widthAnchor.constraint(equalToConstant: 0)
+    self.transcriptWidthConstraint = trWidth
+
+    NSLayoutConstraint.activate([
+      previewHost.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
+      previewHost.topAnchor.constraint(equalTo: stage.topAnchor),
+      previewHost.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
+      previewHost.trailingAnchor.constraint(equalTo: transcriptDivider.leadingAnchor),
+
+      transcriptDivider.topAnchor.constraint(equalTo: stage.topAnchor),
+      transcriptDivider.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
+      transcriptDivider.trailingAnchor.constraint(equalTo: transcriptPane.leadingAnchor),
+
+      transcriptPane.topAnchor.constraint(equalTo: stage.topAnchor),
+      transcriptPane.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
+      transcriptPane.trailingAnchor.constraint(equalTo: stage.trailingAnchor),
+      trWidth,
+    ])
 
     // Overlay for loading spinner / large-file download confirmation / errors
     overlayContainer.wantsLayer = true
@@ -416,10 +510,25 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
     let checked = (args["checked"] as? Bool) ?? false
     let checkLabel = (args["checkLabel"] as? String) ?? "Selected"
     let isMedia = (args["isMedia"] as? Bool) ?? false
+    let transcript = args["transcript"] as? String
+    let transcriptTitle = (args["transcriptTitle"] as? String) ?? "Transcript"
 
     currentFilePath = filePath
     currentIsMedia = isMedia
+    currentTranscript = transcript
     win.title = title
+
+    if let tr = transcript, !tr.isEmpty, !loading {
+      transcriptHeaderLabel.stringValue = transcriptTitle
+      transcriptTextView.string = tr
+      transcriptPane.isHidden = false
+      transcriptDivider.isHidden = false
+      transcriptWidthConstraint?.constant = 380
+    } else {
+      transcriptPane.isHidden = true
+      transcriptDivider.isHidden = true
+      transcriptWidthConstraint?.constant = 0
+    }
 
     let hasMultiple = total > 1
     prevButton.isHidden = !hasMultiple
@@ -533,6 +642,14 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
 
   @objc private func onForceDownload() {
     channel.invokeMethod("onForceDownload", arguments: nil)
+  }
+
+  @objc private func onCopyTranscript() {
+    if let tr = currentTranscript, !tr.isEmpty {
+      let pb = NSPasteboard.general
+      pb.clearContents()
+      pb.setString(tr, forType: .string)
+    }
   }
 
   @objc private func onSaveCopy() {

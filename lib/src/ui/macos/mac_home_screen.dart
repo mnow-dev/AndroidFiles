@@ -9,6 +9,7 @@ import '../../os.dart';
 import 'mac_cleanup_view.dart';
 import 'mac_dialogs.dart';
 import 'mac_inspector_pane.dart';
+import 'mac_recordings_view.dart';
 import 'mac_sidebar.dart';
 import 'mac_sync_view.dart';
 import 'mac_theme.dart';
@@ -66,6 +67,10 @@ class _MacHomeScreenState extends State<MacHomeScreen> {
       builder: (context, _) {
         final p = MacPalette.of(context);
         final l = AppLocalizations.of(context);
+        final activeMode = (_mode == MacWorkspaceMode.recordings &&
+                !app.recordings.hasRecordings)
+            ? MacWorkspaceMode.backup
+            : _mode;
         final canStartBackup = app.checked.isNotEmpty &&
             app.destination.text.trim().isNotEmpty &&
             app.selected != null &&
@@ -83,18 +88,20 @@ class _MacHomeScreenState extends State<MacHomeScreen> {
               children: [
                 MacSidebar(
                   app: app,
-                  mode: _mode,
+                  mode: activeMode,
                   onModeChanged: (m) => setState(() => _mode = m),
                 ),
                 Container(width: 1, color: p.border),
                 Expanded(
                   child: Column(
                     children: [
-                      _MacUnifiedToolbar(app: app, mode: _mode),
+                      _MacUnifiedToolbar(app: app, mode: activeMode),
                       Expanded(
-                        child: switch (_mode) {
+                        child: switch (activeMode) {
                           MacWorkspaceMode.cleanup => MacCleanupView(app: app),
                           MacWorkspaceMode.sync => MacSyncView(app: app),
+                          MacWorkspaceMode.recordings =>
+                            MacRecordingsView(app: app),
                           MacWorkspaceMode.backup => LayoutBuilder(
                               builder: (context, constraints) {
                                 final maxInsp = (constraints.maxWidth - 260)
@@ -393,6 +400,7 @@ class _MacUnifiedToolbar extends StatelessWidget {
                             ? 'Clean Up Space · ${app.activeVolume.label}'
                             : 'Clean Up Space',
                         MacWorkspaceMode.sync => 'Folder Sync',
+                        MacWorkspaceMode.recordings => 'Recordings',
                         MacWorkspaceMode.backup => app.activeRootPath,
                       },
                       style: TextStyle(

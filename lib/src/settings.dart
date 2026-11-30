@@ -5,6 +5,7 @@ import 'adb_installer.dart';
 import 'manifest.dart';
 import 'models.dart';
 import 'os.dart';
+import 'recordings_engine.dart' show RecordingNamingOptions;
 import 'sync_engine.dart' show SyncPair;
 
 /// A saved backup configuration for one-click re-runs.
@@ -114,6 +115,9 @@ class Settings {
   /// Selective folder sync pairs (computer ↔ phone).
   final List<SyncPair> syncPairs;
 
+  /// Naming & export options for the conditional Recordings tab.
+  RecordingNamingOptions recordingNaming;
+
   /// Optional override file for tests; when null, saves go to `appDataDir()`.
   final File? storageFile;
 
@@ -141,11 +145,13 @@ class Settings {
     List<String>? clutterPatterns,
     List<Profile>? profiles,
     List<SyncPair>? syncPairs,
+    RecordingNamingOptions? recordingNaming,
     this.storageFile,
   })  : driveExePath = driveExePath ?? defaultDriveExePath(),
         clutterPatterns = clutterPatterns ?? List.of(defaultClutterPatterns),
         profiles = profiles ?? [],
-        syncPairs = syncPairs ?? [];
+        syncPairs = syncPairs ?? [],
+        recordingNaming = recordingNaming ?? RecordingNamingOptions();
 
   /// In a shipped package AdbDrive.exe sits in drive\ next to the app exe. In
   /// development it lives in the repo's drive\publish, which `flutter run`
@@ -212,6 +218,10 @@ class Settings {
         for (final s in (json['syncPairs'] as List? ?? const [])) {
           settings.syncPairs.add(SyncPair.fromJson(s as Map<String, dynamic>));
         }
+        final rn = json['recordingNaming'];
+        if (rn is Map<String, dynamic>) {
+          settings.recordingNaming = RecordingNamingOptions.fromJson(rn);
+        }
       }
     } catch (_) {
       // Corrupt settings are not worth failing startup over.
@@ -246,6 +256,7 @@ class Settings {
       'clutterPatterns': clutterPatterns,
       'profiles': [for (final p in profiles) p.toJson()],
       'syncPairs': [for (final s in syncPairs) s.toJson()],
+      'recordingNaming': recordingNaming.toJson(),
     });
     final f = storageFile ?? _file();
     _saveChain = _saveChain.catchError((_) {}).then((_) async {

@@ -10,10 +10,11 @@ import 'dialogs.dart';
 import 'queue_panel.dart';
 import 'tree_panel.dart';
 import 'win_cleanup_view.dart';
+import 'win_recordings_view.dart';
 import 'win_sync_view.dart';
 import 'win_theme.dart';
 
-enum WinWorkspaceMode { backup, sync, cleanup }
+enum WinWorkspaceMode { backup, sync, recordings, cleanup }
 
 /// Windows 11 Hybrid Fluent workspace:
 ///   • Left Mica navigation pane (Workspace, Device, Profiles, Explorer Drive)
@@ -93,13 +94,17 @@ class _HomeScreenState extends State<HomeScreen> {
       listenable: app,
       builder: (context, _) {
         final p = WinPalette.of(context);
+        final activeMode = (_mode == WinWorkspaceMode.recordings &&
+                !app.recordings.hasRecordings)
+            ? WinWorkspaceMode.backup
+            : _mode;
         return Container(
           color: p.micaBg,
           child: Row(
             children: [
               _WinSidebar(
                 app: app,
-                mode: _mode,
+                mode: activeMode,
                 onModeChanged: (m) => setState(() => _mode = m),
                 onSaveProfile: () => _saveProfileDialog(context),
               ),
@@ -107,11 +112,13 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(
                 child: Column(
                   children: [
-                    _WinContextTopBar(app: app, mode: _mode),
+                    _WinContextTopBar(app: app, mode: activeMode),
                     Expanded(
-                      child: switch (_mode) {
+                      child: switch (activeMode) {
                         WinWorkspaceMode.cleanup => WinCleanupView(app: app),
                         WinWorkspaceMode.sync => WinSyncView(app: app),
+                        WinWorkspaceMode.recordings =>
+                          WinRecordingsView(app: app),
                         WinWorkspaceMode.backup => Padding(
                             padding: const EdgeInsets.all(14),
                             child: LayoutBuilder(
@@ -213,6 +220,15 @@ class _WinSidebar extends StatelessWidget {
                       : null,
                   onTap: () => onModeChanged(WinWorkspaceMode.sync),
                 ),
+                if (app.recordings.hasRecordings)
+                  _SidebarNavTile(
+                    icon: FluentIcons.microphone,
+                    label: 'Recordings',
+                    selected: mode == WinWorkspaceMode.recordings,
+                    busy: app.recordings.backingUp,
+                    badge: '${app.recordings.items.length}',
+                    onTap: () => onModeChanged(WinWorkspaceMode.recordings),
+                  ),
                 _SidebarNavTile(
                   icon: FluentIcons.broom,
                   label: 'Clean Up Space',

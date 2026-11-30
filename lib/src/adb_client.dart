@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'manifest.dart';
 import 'models.dart';
 import 'os.dart';
+import 'recordings_engine.dart';
 
 /// Thin wrapper around the adb CLI.
 class AdbClient {
@@ -975,6 +976,151 @@ class AdbClient {
       throw AdbException('folderManifest of $clean failed: ${r.stderr}'.trim());
     }
     return parseDeviceManifest(r.stdout as String, clean);
+  }
+
+  static const _audioExts = {
+    'm4a', 'mp3', 'wav', 'ogg', 'opus', 'aac', '3gp', 'amr', 'flac',
+  };
+
+  /// Discover voice recordings on [serial] using Android's `MediaStore`
+  /// (`is_recording=1` or under `Recordings/`), falling back to scanning
+  /// `/sdcard/Recordings` if MediaStore returns no rows.
+  Future<List<RecordingEntry>> listRecordings(String serial) async {
+    try {
+      final r = await _shell(
+        serial,
+        "content query --uri content://media/external/audio/media "
+        "--where \"is_recording=1 OR relative_path LIKE 'Recordings%'\" "
+        "--projection _data:_display_name:relative_path:_size:duration:datetaken:inferred_date:date_modified:is_recording:owner_package_name",
+        timeout: const Duration(seconds: 15),
+      );
+      if (r.exitCode == 0) {
+        final parsed = parseMediaStoreRecordings(r.stdout as String);
+        if (parsed.isNotEmpty) return parsed;
+      }
+    } catch (_) {}
+
+    // Fallback: direct filesystem scan of /sdcard/Recordings
+    try {
+      final r = await _shell(
+        serial,
+        "[ -d /sdcard/Recordings ] || exit 0; "
+        "find /sdcard/Recordings -type f -exec stat -c '%s|%Y|%n' {} +",
+        timeout: const Duration(seconds: 15),
+      );
+      if (r.exitCode != 0) return const [];
+      final out = <RecordingEntry>[];
+      for (final line in const LineSplitter().convert(r.stdout as String)) {
+        final firstBar = line.indexOf('|');
+        if (firstBar <= 0) continue;
+        final secondBar = line.indexOf('|', firstBar + 1);
+        if (secondBar <= firstBar) continue;
+        final sz = int.tryParse(line.substring(0, firstBar).trim()) ?? 0;
+        final mtimeSec =
+            int.tryParse(line.substring(firstBar + 1, secondBar).trim()) ?? 0;
+        final path = line.substring(secondBar + 1).trim();
+        final name = _basename(path);
+        final dot = name.lastIndexOf('.');
+        final ext = dot > 0 ? name.substring(dot + 1).toLowerCase() : '';
+        if (!_audioExts.contains(ext)) continue;
+        final parent = dirname(path);
+        final sub = parent.startsWith('/sdcard/Recordings/')
+            ? parent.substring('/sdcard/Recordings/'.length)
+            : '';
+        out.add(RecordingEntry(
+          devicePath: path,
+          originalName: name,
+          relativeSubdir: sub,
+          sizeBytes: sz,
+          durationMs: 0,
+          recordedAt: DateTime.fromMillisecondsSinceEpoch(mtimeSec * 1000),
+        ));
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Parse `content query --uri content://media/external/audio/media` rows
+  /// into [RecordingEntry] objects.
+  static List<RecordingEntry> parseMediaStoreRecordings(String raw) {
+    final out = <RecordingEntry>[];
+    final seen = <String>{};
+    for (final line in const LineSplitter().convert(raw)) {
+      if (!line.startsWith('Row:')) continue;
+      final fields = _parseContentQueryRow(line);
+      final rawPath = fields['_data'] ?? '';
+      if (rawPath.isEmpty || rawPath == 'NULL') continue;
+      final path = rawPath.startsWith('/storage/emulated/0/')
+          ? '/sdcard/${rawPath.substring('/storage/emulated/0/'.length)}'
+          : rawPath;
+      if (!seen.add(path)) continue;
+
+      final displayName = fields['_display_name'];
+      final name = (displayName != null &&
+              displayName.isNotEmpty &&
+              displayName != 'NULL')
+          ? displayName
+          : _basename(path);
+      final dot = name.lastIndexOf('.');
+      final ext = dot > 0 ? name.substring(dot + 1).toLowerCase() : '';
+      if (!_audioExts.contains(ext)) continue;
+
+      final relPath = (fields['relative_path'] ?? '').replaceAll('\\', '/');
+      var sub = relPath;
+      if (sub.startsWith('Recordings/')) sub = sub.substring('Recordings/'.length);
+      while (sub.endsWith('/')) {
+        sub = sub.substring(0, sub.length - 1);
+      }
+
+      final size = int.tryParse(fields['_size'] ?? '') ?? 0;
+      final duration = int.tryParse(fields['duration'] ?? '') ?? 0;
+      final dateTakenMs = int.tryParse(fields['datetaken'] ?? '');
+      final inferredMs = int.tryParse(fields['inferred_date'] ?? '');
+      final modSec = int.tryParse(fields['date_modified'] ?? '');
+
+      final int epochMs;
+      if (dateTakenMs != null && dateTakenMs > 0) {
+        epochMs = dateTakenMs;
+      } else if (inferredMs != null && inferredMs > 0) {
+        epochMs = inferredMs;
+      } else if (modSec != null && modSec > 0) {
+        epochMs = modSec * 1000;
+      } else {
+        epochMs = DateTime.now().millisecondsSinceEpoch;
+      }
+
+      final pkg = fields['owner_package_name'] ?? '';
+      final isRecFlag = fields['is_recording'] == '1';
+      out.add(RecordingEntry(
+        devicePath: path,
+        originalName: name,
+        relativeSubdir: sub,
+        sizeBytes: size,
+        durationMs: duration,
+        recordedAt: DateTime.fromMillisecondsSinceEpoch(epochMs),
+        isPixelRecorder:
+            pkg == 'com.google.android.apps.recorder' || isRecFlag,
+      ));
+    }
+    return out;
+  }
+
+  static Map<String, String> _parseContentQueryRow(String line) {
+    // Strip leading `Row: 123 `
+    final start = RegExp(r'^Row:\s+\d+\s+').firstMatch(line);
+    final body = start == null ? line : line.substring(start.end);
+    // Split on `, <key>=` boundaries so commas inside filenames survive!
+    final matches = RegExp(r'(?:^|, )([a-zA-Z0-9_]+)=').allMatches(body).toList();
+    final map = <String, String>{};
+    for (var i = 0; i < matches.length; i++) {
+      final key = matches[i].group(1)!;
+      final valStart = matches[i].end;
+      final valEnd = i + 1 < matches.length ? matches[i + 1].start : body.length;
+      map[key] = body.substring(valStart, valEnd).trim();
+    }
+    return map;
   }
 
   static String dirname(String p) {

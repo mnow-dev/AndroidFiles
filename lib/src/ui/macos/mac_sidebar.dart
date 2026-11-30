@@ -9,7 +9,7 @@ import '../../settings.dart';
 import 'mac_dialogs.dart';
 import 'mac_theme.dart';
 
-enum MacWorkspaceMode { backup, sync, cleanup }
+enum MacWorkspaceMode { backup, sync, recordings, cleanup }
 
 /// Proposal A left sidebar: integrated traffic-light header, Workspace mode
 /// switcher (Back Up / Clean Up Space), connected Devices list, and saved
@@ -67,6 +67,15 @@ class MacSidebar extends StatelessWidget {
                   selected: mode == MacWorkspaceMode.sync,
                   onTap: () => onModeChanged(MacWorkspaceMode.sync),
                 ),
+                if (app.recordings.hasRecordings)
+                  _NavModeRow(
+                    icon: CupertinoIcons.mic,
+                    label: 'Recordings',
+                    busy: app.recordings.backingUp,
+                    badge: '${app.recordings.items.length}',
+                    selected: mode == MacWorkspaceMode.recordings,
+                    onTap: () => onModeChanged(MacWorkspaceMode.recordings),
+                  ),
                 _NavModeRow(
                   icon: CupertinoIcons.sparkles,
                   label: 'Clean Up Space',

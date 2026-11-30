@@ -816,12 +816,93 @@ class _QuickLookLightboxState extends State<_QuickLookLightbox> {
       return _buildVideoStage(t, item, data);
     }
 
+    if (item.kind == PreviewKind.audio &&
+        data.transcript != null &&
+        data.transcript!.isNotEmpty) {
+      return _buildAudioTranscriptStage(t, item, data);
+    }
+
     return _buildMetadataCard(
       t,
       item,
       subtitle: item.kind == PreviewKind.audio
           ? 'Audio file — click Open to play in your default music player.'
           : 'No inline preview for this file type. Click Open to view with your system app, or Save Copy… to export it.',
+    );
+  }
+
+  Widget _buildAudioTranscriptStage(
+    _QuickLookTheme t,
+    PreviewItem item,
+    PreviewData data,
+  ) {
+    final transcript = data.transcript!;
+    final lang = data.transcriptLanguage;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: t.headerBg,
+            border: Border(bottom: BorderSide(color: t.border, width: 0.75)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                iconForPreviewKind(PreviewKind.audio, mac: widget.macStyle),
+                size: 16,
+                color: t.accent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  lang != null && lang.isNotEmpty
+                      ? 'Embedded Pixel Recorder transcript ($lang)'
+                      : 'Embedded Pixel Recorder transcript',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: t.textPrimary,
+                  ),
+                ),
+              ),
+              _ActionButton(
+                label: 'Copy Transcript',
+                theme: t,
+                enabled: true,
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: transcript));
+                  setState(() => _statusNotice = 'Transcript copied');
+                },
+              ),
+              const SizedBox(width: 6),
+              _ActionButton(
+                label: 'Play Audio',
+                theme: t,
+                enabled: !_busyAction,
+                primary: true,
+                onTap: _openExternally,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SelectionArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                transcript,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.6,
+                  color: t.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

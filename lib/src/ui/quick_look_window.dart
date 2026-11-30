@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../app_controller.dart';
 import '../backup_engine.dart' show fmtBytes;
+import '../mp4_recorder_parser.dart';
 import '../preview_service.dart';
 import 'win_theme.dart' show formatShortModified;
 
@@ -25,6 +26,8 @@ class NativeQuickLookWindow {
   static int _index = 0;
   static int _loadToken = 0;
   static File? _currentLocalFile;
+  static String? _currentTranscript;
+  static String? _currentTranscriptTitle;
 
   static void _ensureHandler() {
     if (_handlerRegistered) return;
@@ -41,6 +44,8 @@ class NativeQuickLookWindow {
             await _pushCurrentState(
               filePath: _currentLocalFile?.path,
               loading: false,
+              transcript: _currentTranscript,
+              transcriptTitle: _currentTranscriptTitle,
             );
           }
         case 'onForceDownload':
@@ -52,6 +57,8 @@ class NativeQuickLookWindow {
         case 'onClosed':
           _loadToken++;
           _currentLocalFile = null;
+          _currentTranscript = null;
+          _currentTranscriptTitle = null;
       }
     });
   }
@@ -94,6 +101,8 @@ class NativeQuickLookWindow {
     final token = ++_loadToken;
     final item = _items[_index];
     _currentLocalFile = null;
+    _currentTranscript = null;
+    _currentTranscriptTitle = null;
 
     final serial = app.selected?.serial;
     if (serial == null) {
@@ -114,10 +123,16 @@ class NativeQuickLookWindow {
 
     if (localBackup != null) {
       _currentLocalFile = localBackup;
+      final (tr, trTitle) = await _extractTranscriptIfAudio(item, localBackup);
+      if (token != _loadToken) return;
+      _currentTranscript = tr;
+      _currentTranscriptTitle = trTitle;
       await _pushCurrentState(
         filePath: localBackup.path,
         fromLocalBackup: true,
         loading: false,
+        transcript: tr,
+        transcriptTitle: trTitle,
       );
       _prefetchNext(app, serial);
       return;
@@ -130,6 +145,7 @@ class NativeQuickLookWindow {
         : PreviewService.autoMediaLimitBytes;
     if (!forceDownload &&
         (item.kind == PreviewKind.video ||
+            item.kind == PreviewKind.audio ||
             item.kind == PreviewKind.pdf ||
             item.kind == PreviewKind.image ||
             item.kind == PreviewKind.heicImage) &&
@@ -156,10 +172,16 @@ class NativeQuickLookWindow {
       );
       if (token != _loadToken) return;
       _currentLocalFile = file;
+      final (tr, trTitle) = await _extractTranscriptIfAudio(item, file);
+      if (token != _loadToken) return;
+      _currentTranscript = tr;
+      _currentTranscriptTitle = trTitle;
       await _pushCurrentState(
         filePath: file.path,
         fromLocalBackup: false,
         loading: false,
+        transcript: tr,
+        transcriptTitle: trTitle,
       );
       _prefetchNext(app, serial);
     } catch (e) {
@@ -186,12 +208,30 @@ class NativeQuickLookWindow {
     }
   }
 
+  static Future<(String?, String?)> _extractTranscriptIfAudio(
+    PreviewItem item,
+    File file,
+  ) async {
+    if (item.kind != PreviewKind.audio ||
+        !item.name.toLowerCase().endsWith('.m4a')) {
+      return (null, null);
+    }
+    final meta = await Mp4RecorderParser.parseFile(file);
+    if (!meta.hasTranscript) return (null, null);
+    final title = (meta.language != null && meta.language!.isNotEmpty)
+        ? 'Transcript (${meta.language})'
+        : 'Transcript';
+    return (meta.formattedTranscript(), title);
+  }
+
   static Future<void> _pushCurrentState({
     String? filePath,
     bool fromLocalBackup = false,
     required bool loading,
     String? message,
     String? actionLabel,
+    String? transcript,
+    String? transcriptTitle,
   }) async {
     if (_index < 0 || _index >= _items.length) return;
     final item = _items[_index];
@@ -215,6 +255,8 @@ class NativeQuickLookWindow {
       'checked': canCheck ? item.isChecked!() : false,
       'checkLabel': item.checkLabel ?? 'Selected',
       'isMedia': item.kind == PreviewKind.video || item.kind == PreviewKind.audio,
+      'transcript': transcript,
+      'transcriptTitle': transcriptTitle,
     });
   }
 
