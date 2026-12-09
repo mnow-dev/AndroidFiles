@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import ImageIO
 import QuickLookUI
 import UserNotifications
 
@@ -155,8 +156,14 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
 
   // Main stage
   private let previewHost = NSView()
+  private let imageView = NSImageView()
+  private var imageLoadGen: Int = 0
   private var previewView: QLPreviewView?
   private let overlayContainer = NSView()
+
+  private static let fastImageExts: Set<String> = [
+    "jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "tif", "tiff",
+  ]
   private let spinner = NSProgressIndicator()
   private let statusLabel = NSTextField(wrappingLabelWithString: "")
   private let promptButton = NSButton()
@@ -303,11 +310,27 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
     header.addSubview(saveButton)
     header.addSubview(openButton)
 
-    // --- Main QLPreviewView stage + optional right-hand Transcript pane ---
+    // --- Main QLPreviewView stage + fast in-process NSImageView + optional Transcript pane ---
     let stage = NSView()
     stage.translatesAutoresizingMaskIntoConstraints = false
 
     previewHost.translatesAutoresizingMaskIntoConstraints = false
+    imageView.imageScaling = .scaleProportionallyDown
+    imageView.imageAlignment = .alignCenter
+    imageView.animates = false
+    imageView.isHidden = true
+    imageView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    imageView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+    imageView.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    imageView.setContentHuggingPriority(.defaultLow, for: .vertical)
+    imageView.translatesAutoresizingMaskIntoConstraints = false
+    previewHost.addSubview(imageView)
+    NSLayoutConstraint.activate([
+      imageView.leadingAnchor.constraint(equalTo: previewHost.leadingAnchor, constant: 12),
+      imageView.trailingAnchor.constraint(equalTo: previewHost.trailingAnchor, constant: -12),
+      imageView.topAnchor.constraint(equalTo: previewHost.topAnchor, constant: 12),
+      imageView.bottomAnchor.constraint(equalTo: previewHost.bottomAnchor, constant: -12),
+    ])
 
     transcriptDivider.boxType = .separator
     transcriptDivider.translatesAutoresizingMaskIntoConstraints = false
@@ -586,6 +609,10 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
     win.contentView?.layoutSubtreeIfNeeded()
 
     if loading {
+      imageLoadGen += 1
+      imageView.isHidden = true
+      imageView.image = nil
+      previewView?.isHidden = true
       if previewView?.previewItem != nil {
         previewView?.previewItem = nil
       }
@@ -595,10 +622,53 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
       statusLabel.stringValue = message ?? "Loading preview…"
       promptButton.isHidden = true
     } else if let path = filePath, FileManager.default.fileExists(atPath: path) {
-      spinner.stopAnimation(nil)
-      overlayContainer.isHidden = true
-      ensurePreviewView()?.previewItem = URL(fileURLWithPath: path) as NSURL
+      let url = URL(fileURLWithPath: path)
+      let ext = url.pathExtension.lowercased()
+      if Self.fastImageExts.contains(ext) {
+        // Fast in-process ImageIO decode (~15ms) bypasses macOS's slow
+        // QuickLookUIService XPC + CMPhotoJFIFUtilities stall on Pixel photos.
+        if previewView?.previewItem != nil {
+          previewView?.previewItem = nil
+        }
+        previewView?.isHidden = true
+        imageLoadGen += 1
+        let gen = imageLoadGen
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+          let img = Self.decodeFastImage(url: url, maxPixelSize: 2880)
+          DispatchQueue.main.async {
+            guard let self = self, self.imageLoadGen == gen else { return }
+            self.spinner.stopAnimation(nil)
+            self.overlayContainer.isHidden = true
+            if let img = img {
+              self.imageView.image = img
+              self.imageView.isHidden = false
+            } else {
+              // Fallback to QLPreviewView if ImageIO cannot decode this image.
+              self.imageView.isHidden = true
+              self.imageView.image = nil
+              if let ql = self.ensurePreviewView() {
+                ql.isHidden = false
+                ql.previewItem = url as NSURL
+              }
+            }
+          }
+        }
+      } else {
+        imageLoadGen += 1
+        imageView.isHidden = true
+        imageView.image = nil
+        spinner.stopAnimation(nil)
+        overlayContainer.isHidden = true
+        if let ql = ensurePreviewView() {
+          ql.isHidden = false
+          ql.previewItem = url as NSURL
+        }
+      }
     } else {
+      imageLoadGen += 1
+      imageView.isHidden = true
+      imageView.image = nil
+      previewView?.isHidden = true
       if previewView?.previewItem != nil {
         previewView?.previewItem = nil
       }
@@ -615,12 +685,34 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
     }
   }
 
+  private static func decodeFastImage(url: URL, maxPixelSize: Int) -> NSImage? {
+    guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+      return NSImage(contentsOf: url)
+    }
+    let opts: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+    ]
+    guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
+      return NSImage(contentsOf: url)
+    }
+    return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+  }
+
   func closeWindow() {
+    imageLoadGen += 1
+    imageView.isHidden = true
+    imageView.image = nil
     teardownPreviewView()
     window?.orderOut(nil)
   }
 
   func windowWillClose(_ notification: Notification) {
+    imageLoadGen += 1
+    imageView.isHidden = true
+    imageView.image = nil
     teardownPreviewView()
     channel.invokeMethod("onClosed", arguments: nil)
   }

@@ -113,7 +113,28 @@ class NativeQuickLookWindow {
       return;
     }
 
-    // Fast path: check local backup before even showing a spinner!
+    // Fast path 1: instant local SSD preview cache hit (<1ms, no USB drive I/O
+    // and no spinner flash when navigating back or onto a prefetched item).
+    final cachedHit = await app.preview.getCachedFile(serial, item);
+    if (token != _loadToken) return;
+    if (cachedHit != null) {
+      _currentLocalFile = cachedHit;
+      final (tr, trTitle) = await _extractTranscriptIfAudio(item, cachedHit);
+      if (token != _loadToken) return;
+      _currentTranscript = tr;
+      _currentTranscriptTitle = trTitle;
+      await _pushCurrentState(
+        filePath: cachedHit.path,
+        fromLocalBackup: false,
+        loading: false,
+        transcript: tr,
+        transcriptTitle: trTitle,
+      );
+      _prefetchNeighbors(app, serial);
+      return;
+    }
+
+    // Fast path 2: check local backup copy before pulling over ADB.
     final localBackup = await PreviewService.resolveLocalBackupForItem(
       item,
       app.destination.text,
@@ -133,7 +154,7 @@ class NativeQuickLookWindow {
         transcript: tr,
         transcriptTitle: trTitle,
       );
-      _prefetchNext(app, serial);
+      _prefetchNeighbors(app, serial);
       return;
     }
 
@@ -168,6 +189,7 @@ class NativeQuickLookWindow {
         serial,
         item,
         destRoot: app.destination.text,
+        skipLocalBackupCheck: true,
       );
       if (token != _loadToken) return;
       _currentLocalFile = file;
@@ -182,7 +204,7 @@ class NativeQuickLookWindow {
         transcript: tr,
         transcriptTitle: trTitle,
       );
-      _prefetchNext(app, serial);
+      _prefetchNeighbors(app, serial);
     } catch (e) {
       if (token != _loadToken) return;
       await _pushCurrentState(
@@ -192,18 +214,27 @@ class NativeQuickLookWindow {
     }
   }
 
-  static void _prefetchNext(AppController app, String serial) {
-    if (_index + 1 >= _items.length) return;
-    final next = _items[_index + 1];
-    if ((next.kind == PreviewKind.image ||
-            next.kind == PreviewKind.heicImage) &&
-        next.size > 0 &&
-        next.size <= 10 * 1024 * 1024) {
-      unawaited(
-        app.preview
-            .ensureLocalFile(serial, next, destRoot: app.destination.text)
-            .catchError((_) => File('')),
-      );
+  static void _prefetchNeighbors(AppController app, String serial) {
+    for (final idx in [_index + 1, _index - 1]) {
+      if (idx < 0 || idx >= _items.length) continue;
+      final neighbor = _items[idx];
+      final isImg = neighbor.kind == PreviewKind.image ||
+          neighbor.kind == PreviewKind.heicImage;
+      final isAudio = neighbor.kind == PreviewKind.audio;
+      final maxBytes = isImg
+          ? 15 * 1024 * 1024
+          : (isAudio ? 10 * 1024 * 1024 : 0);
+      if (maxBytes > 0 && neighbor.size > 0 && neighbor.size <= maxBytes) {
+        unawaited(
+          app.preview
+              .ensureLocalFile(
+                serial,
+                neighbor,
+                destRoot: app.destination.text,
+              )
+              .catchError((_) => File('')),
+        );
+      }
     }
   }
 

@@ -122,11 +122,18 @@ class PreviewService {
   static final RegExp _snapshotRe =
       RegExp(r'^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$');
 
+  /// Short-lived cache of latest snapshot directory per `destRoot` so rapid
+  /// Quick Look navigation (`←` / `→`) doesn't repeatedly scan external USB
+  /// drives on every photo.
+  static final Map<String, ({DateTime at, String? base})> _effectiveBaseCache =
+      {};
+
   final AdbClient adb;
   final void Function(String) log;
   final Directory? _cacheDirOverride;
 
   Directory? _cacheDir;
+  final Map<String, Future<File>> _inFlightPulls = {};
 
   PreviewService({
     required this.adb,
@@ -213,6 +220,40 @@ class PreviewService {
     return resolveLocalBackupFile(item.devicePath, item.size, destRoot);
   }
 
+  static Future<String?> _resolveEffectiveBase(String trimmed) async {
+    final now = DateTime.now();
+    final cached = _effectiveBaseCache[trimmed];
+    if (cached != null && now.difference(cached.at).inSeconds < 10) {
+      return cached.base;
+    }
+    final rootDir = Directory(trimmed);
+    if (!await rootDir.exists()) {
+      _effectiveBaseCache[trimmed] = (at: now, base: null);
+      return null;
+    }
+
+    // Prefer latest dated snapshot if present, else mirror root.
+    String effectiveBase = trimmed;
+    try {
+      final names = <String>[];
+      await for (final entity in rootDir.list(followLinks: false)) {
+        if (entity is Directory) {
+          final name = entity.path
+              .split(Platform.pathSeparator)
+              .where((s) => s.isNotEmpty)
+              .last;
+          if (_snapshotRe.hasMatch(name)) names.add(name);
+        }
+      }
+      if (names.isNotEmpty) {
+        names.sort();
+        effectiveBase = localJoin(trimmed, names.last);
+      }
+    } catch (_) {}
+    _effectiveBaseCache[trimmed] = (at: now, base: effectiveBase);
+    return effectiveBase;
+  }
+
   /// Resolve a matching local backup copy of [devicePath] under [destRoot],
   /// supporting mirror, latest timestamped snapshot, external `SD-<UUID>/`,
   /// and nested subfolder backups (e.g. `<dest>/Camera/a.jpg`).
@@ -223,25 +264,8 @@ class PreviewService {
   ) async {
     final trimmed = destRoot?.trim() ?? '';
     if (trimmed.isEmpty || unmountedVolume(trimmed) != null) return null;
-    final rootDir = Directory(trimmed);
-    if (!await rootDir.exists()) return null;
-
-    // Prefer latest dated snapshot if present, else mirror root.
-    String effectiveBase = trimmed;
-    try {
-      final names = <String>[];
-      await for (final entity in rootDir.list(followLinks: false)) {
-        if (entity is Directory) {
-          final name =
-              entity.path.split(Platform.pathSeparator).where((s) => s.isNotEmpty).last;
-          if (_snapshotRe.hasMatch(name)) names.add(name);
-        }
-      }
-      if (names.isNotEmpty) {
-        names.sort();
-        effectiveBase = localJoin(trimmed, names.last);
-      }
-    } catch (_) {}
+    final effectiveBase = await _resolveEffectiveBase(trimmed);
+    if (effectiveBase == null) return null;
 
     final extId = externalStorageId(devicePath);
     final String rel;
@@ -569,23 +593,72 @@ class PreviewService {
     );
   }
 
+  /// Instant SSD cache check (`<1ms`, zero external drive or ADB I/O).
+  Future<File?> getCachedFile(String serial, PreviewItem item) async {
+    final cached = await _cacheFileFor(serial, item);
+    final st = await FileStat.stat(cached.path);
+    if (st.type == FileSystemEntityType.file &&
+        (item.size <= 0 || st.size == item.size)) {
+      return cached;
+    }
+    return null;
+  }
+
   /// Ensure the full file exists on local disk (either via an existing backup
   /// copy or by pulling into the preview cache) for Open or Save Copy.
+  ///
+  /// Deduplicates concurrent pulls for the exact same file (e.g. when a
+  /// background prefetch is already in flight as the user navigates to it).
   Future<File> ensureLocalFile(
     String serial,
     PreviewItem item, {
     String? destRoot,
+    bool skipLocalBackupCheck = false,
   }) async {
-    final localBackup = await resolveLocalBackupForItem(item, destRoot);
-    if (localBackup != null) return localBackup;
+    if (!skipLocalBackupCheck) {
+      final localBackup = await resolveLocalBackupForItem(item, destRoot);
+      if (localBackup != null) return localBackup;
+    }
     final cached = await _cacheFileFor(serial, item);
-    if (await cached.exists() &&
-        (item.size <= 0 || await cached.length() == item.size)) {
+    final st = await FileStat.stat(cached.path);
+    if (st.type == FileSystemEntityType.file &&
+        (item.size <= 0 || st.size == item.size)) {
       return cached;
     }
-    await adb.pullFile(serial, item.devicePath, cached.path);
-    unawaited(_evictCacheIfNeeded());
-    return cached;
+
+    final existing = _inFlightPulls[cached.path];
+    if (existing != null) return existing;
+
+    final future = () async {
+      final partPath = '${cached.path}.part';
+      try {
+        await adb.pullFile(serial, item.devicePath, partPath);
+        final partFile = File(partPath);
+        if (await cached.exists()) {
+          try {
+            await cached.delete();
+          } catch (_) {}
+        }
+        await partFile.rename(cached.path);
+        unawaited(_evictCacheIfNeeded());
+        return cached;
+      } catch (_) {
+        try {
+          final pf = File(partPath);
+          if (await pf.exists()) await pf.delete();
+        } catch (_) {}
+        rethrow;
+      }
+    }();
+
+    _inFlightPulls[cached.path] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightPulls[cached.path], future)) {
+        _inFlightPulls.remove(cached.path);
+      }
+    }
   }
 
   /// Open [file] in the host OS's default viewer/player.
