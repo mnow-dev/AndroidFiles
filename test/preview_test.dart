@@ -311,6 +311,56 @@ void main() {}
       expect(find.text('2 / 2'), findsNothing);
     });
 
+    testWidgets('macOS tree supports ArrowUp/Down selection and ArrowLeft/Right folder toggle', (tester) async {
+      tester.view.physicalSize = const Size(1100, 760);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final app = makeController();
+      addTearDown(app.dispose);
+
+      await tester.pumpWidget(
+        CupertinoApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: CupertinoPageScaffold(child: MacTreePane(app: app)),
+        ),
+      );
+      await tester.pump();
+
+      // Click guide.md to focus immediately (0ms delay), then ArrowDown -> page.html
+      await tester.tap(find.text('guide.md'));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+
+      // Space opens Quick Look directly on page.html (2 / 2)!
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 50));
+      await pumpUntilLoaded(tester);
+      expect(find.text('2 / 2'), findsOneWidget);
+
+      // ArrowUp inside Quick Look steps back to guide.md (1 / 2)
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump(const Duration(milliseconds: 50));
+      await pumpUntilLoaded(tester);
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      // Close Quick Look, then ArrowLeft jumps to parent folder Documents and collapses it
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(app.expanded.contains('/sdcard/Documents'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(app.expanded.contains('/sdcard/Documents'), isFalse);
+      // ArrowRight expands Documents again
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(app.expanded.contains('/sdcard/Documents'), isTrue);
+    });
+
     testWidgets('Windows tree opens Quick Look on double-tap and toggles backup checkbox', (tester) async {
       tester.view.physicalSize = const Size(1100, 760);
       tester.view.devicePixelRatio = 1.0;

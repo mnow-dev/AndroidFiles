@@ -184,6 +184,7 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
 
   private var currentFilePath: String?
   private var currentIsMedia: Bool = false
+  private var currentIsScrollableDoc: Bool = false
 
   init(channel: FlutterMethodChannel) {
     self.channel = channel
@@ -243,16 +244,24 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
       styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered,
       defer: false)
-    win.minSize = NSSize(width: 560, height: 420)
+    win.minSize = NSSize(width: 600, height: 460)
     win.collectionBehavior = [.fullScreenPrimary, .managed]
     win.isReleasedWhenClosed = false
     win.delegate = self
-    win.center()
-    win.setFrameAutosaveName("AndroidFilesQuickLookWindowV3")
 
-    let root = NSView()
-    root.translatesAutoresizingMaskIntoConstraints = false
+    // Critical: keep translatesAutoresizingMaskIntoConstraints = true on
+    // NSWindow.contentView so Auto Layout never collapses the window height
+    // to intrinsic content size (e.g. 143px when imageView is empty).
+    let root = NSView(frame: NSRect(x: 0, y: 0, width: initW, height: initH))
+    root.autoresizingMask = [.width, .height]
     win.contentView = root
+
+    win.center()
+    win.setFrameAutosaveName("AndroidFilesQuickLookWindowV4")
+    if win.frame.width < 600 || win.frame.height < 460 {
+      win.setFrame(NSRect(x: 0, y: 0, width: initW, height: initH), display: false)
+      win.center()
+    }
 
     // --- Header bar ---
     let header = NSVisualEffectView()
@@ -315,7 +324,7 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
     stage.translatesAutoresizingMaskIntoConstraints = false
 
     previewHost.translatesAutoresizingMaskIntoConstraints = false
-    imageView.imageScaling = .scaleProportionallyDown
+    imageView.imageScaling = .scaleProportionallyUpOrDown
     imageView.imageAlignment = .alignCenter
     imageView.animates = false
     imageView.isHidden = true
@@ -563,6 +572,12 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
     currentFilePath = filePath
     currentIsMedia = isMedia
     currentTranscript = transcript
+    if let path = filePath {
+      let ext = URL(fileURLWithPath: path).pathExtension.lowercased()
+      currentIsScrollableDoc = ["pdf", "txt", "md", "markdown", "html", "htm", "json", "xml", "csv", "log", "doc", "docx", "rtf", "pages"].contains(ext)
+    } else {
+      currentIsScrollableDoc = false
+    }
     win.title = title
 
     if let tr = transcript, !tr.isEmpty, !loading {
@@ -593,8 +608,8 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
 
     if hasMultiple {
       hintLabel.stringValue = isMedia
-          ? "← → navigate  ·  Esc close"
-          : "← → navigate  ·  Space / Esc close"
+          ? "↑↓ ←→ navigate  ·  Esc close"
+          : "↑↓ ←→ navigate  ·  Space / Esc close"
     } else {
       hintLabel.stringValue = isMedia ? "Esc close" : "Space / Esc close"
     }
@@ -739,6 +754,18 @@ private final class NativeQuickLookWindowController: NSObject, NSWindowDelegate 
       case 124: // Right arrow
         self.onNext()
         return nil
+      case 126: // Up arrow (navigate previous for photos/media; let PDFs/text scroll)
+        if !self.currentIsScrollableDoc {
+          self.onPrev()
+          return nil
+        }
+        return event
+      case 125: // Down arrow (navigate next for photos/media; let PDFs/text scroll)
+        if !self.currentIsScrollableDoc {
+          self.onNext()
+          return nil
+        }
+        return event
       default:
         return event
       }

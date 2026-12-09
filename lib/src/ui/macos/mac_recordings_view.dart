@@ -26,9 +26,14 @@ class MacRecordingsView extends StatefulWidget {
 }
 
 class _MacRecordingsViewState extends State<MacRecordingsView> {
+  static const double _rowExtent = 53.0;
+
   AppController get app => widget.app;
   final _scroll = ScrollController();
   final _focusNode = FocusNode();
+  final _searchFocus = FocusNode();
+  final _prefixFocus = FocusNode();
+  final _patternFocus = FocusNode();
   late final TextEditingController _prefixCtrl =
       TextEditingController(text: app.recordings.options.prefix);
   late final TextEditingController _patternCtrl =
@@ -36,6 +41,8 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
   final _searchCtrl = TextEditingController();
   bool _editingTemplate = false;
   String? _focusedPath;
+  String? _lastTapPath;
+  DateTime? _lastTapAt;
 
   static Color _placeColor(bool dark) =>
       dark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5);
@@ -48,6 +55,9 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
   void dispose() {
     _scroll.dispose();
     _focusNode.dispose();
+    _searchFocus.dispose();
+    _prefixFocus.dispose();
+    _patternFocus.dispose();
     _prefixCtrl.dispose();
     _patternCtrl.dispose();
     _searchCtrl.dispose();
@@ -478,15 +488,70 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
     return rec.items.isNotEmpty ? rec.items.first : null;
   }
 
+  void _scrollToIndex(int index) {
+    if (!_scroll.hasClients) return;
+    final top = index * _rowExtent + 6.0;
+    final bottom = top + _rowExtent;
+    final pos = _scroll.position;
+    if (top < pos.pixels) {
+      _scroll.jumpTo((top - 6.0).clamp(0.0, pos.maxScrollExtent));
+    } else if (bottom > pos.pixels + pos.viewportDimension) {
+      _scroll.jumpTo(
+        (bottom - pos.viewportDimension + 6.0).clamp(0.0, pos.maxScrollExtent),
+      );
+    }
+  }
+
+  void _handleRowTap(RecordingEntry e, List<RecordingEntry> list) {
+    final now = DateTime.now();
+    final isDouble = _lastTapPath == e.devicePath &&
+        _lastTapAt != null &&
+        now.difference(_lastTapAt!).inMilliseconds <= 350;
+    _lastTapPath = e.devicePath;
+    _lastTapAt = now;
+    setState(() => _focusedPath = e.devicePath);
+    _focusNode.requestFocus();
+    if (isDouble) {
+      _lastTapPath = null;
+      _openQuickLook(e, list);
+    }
+  }
+
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.space && _focusedPath != null) {
-      final list = app.recordings.filteredItems;
-      final hit = list.where((e) => e.devicePath == _focusedPath).firstOrNull;
-      if (hit != null) {
-        _openQuickLook(hit, list);
-        return KeyEventResult.handled;
-      }
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (_searchFocus.hasFocus ||
+        _prefixFocus.hasFocus ||
+        _patternFocus.hasFocus) {
+      return KeyEventResult.ignored;
+    }
+    final list = app.recordings.filteredItems;
+    if (list.isEmpty) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final curIdx = _focusedPath == null
+        ? -1
+        : list.indexWhere((e) => e.devicePath == _focusedPath);
+
+    if (key == LogicalKeyboardKey.arrowDown) {
+      final next = (curIdx + 1).clamp(0, list.length - 1);
+      setState(() => _focusedPath = list[next].devicePath);
+      _scrollToIndex(next);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      final prev = curIdx < 0 ? list.length - 1 : (curIdx - 1).clamp(0, list.length - 1);
+      setState(() => _focusedPath = list[prev].devicePath);
+      _scrollToIndex(prev);
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent &&
+        (key == LogicalKeyboardKey.space ||
+            key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter) &&
+        curIdx >= 0) {
+      _openQuickLook(list[curIdx], list);
+      return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
   }
@@ -616,6 +681,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                             height: 28,
                             child: CupertinoTextField(
                               controller: _searchCtrl,
+                              focusNode: _searchFocus,
                               onChanged: (v) {
                                 rec.searchQuery = v;
                                 setState(() {});
@@ -768,6 +834,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                                 horizontal: 6,
                                 vertical: 6,
                               ),
+                              itemExtent: _rowExtent,
                               itemCount: visible.length,
                               itemBuilder: (ctx, i) {
                                 final e = visible[i];
@@ -790,10 +857,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                                   focused: _focusedPath == e.devicePath,
                                   onToggleCheck: () =>
                                       rec.toggleSelected(e.devicePath),
-                                  onFocus: () {
-                                    setState(() => _focusedPath = e.devicePath);
-                                    _focusNode.requestFocus();
-                                  },
+                                  onFocus: () => _handleRowTap(e, visible),
                                   onQuickLook: () => _openQuickLook(e, visible),
                                 );
                               },
@@ -987,6 +1051,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                       const SizedBox(height: 4),
                       CupertinoTextField(
                         controller: _prefixCtrl,
+                        focusNode: _prefixFocus,
                         onChanged: (v) => rec.updateOptions(
                           prefix: v,
                           mainBackupDest: app.destination.text,
@@ -1076,6 +1141,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                         const SizedBox(height: 8),
                         CupertinoTextField(
                           controller: _patternCtrl,
+                          focusNode: _patternFocus,
                           onChanged: (v) => rec.updateOptions(
                             templatePattern: v,
                             mainBackupDest: app.destination.text,
@@ -1666,8 +1732,8 @@ class _MacRecordingRowState extends State<_MacRecordingRow> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: widget.onFocus,
-        onDoubleTap: widget.onQuickLook,
         child: Container(
           height: 52,
           margin: const EdgeInsets.only(bottom: 1),

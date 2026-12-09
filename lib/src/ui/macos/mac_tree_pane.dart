@@ -25,14 +25,39 @@ class MacTreePane extends StatefulWidget {
   State<MacTreePane> createState() => _MacTreePaneState();
 }
 
+class _MacTreeItem {
+  final RemoteEntry? entry;
+  final String parentPath;
+  final int depth;
+  final bool isLoading;
+
+  const _MacTreeItem.entry({
+    required RemoteEntry this.entry,
+    required this.parentPath,
+    required this.depth,
+  }) : isLoading = false;
+
+  const _MacTreeItem.loading({
+    required this.parentPath,
+    required this.depth,
+  })  : entry = null,
+        isLoading = true;
+}
+
 class _MacTreePaneState extends State<MacTreePane> {
+  static const double _rowExtent = 35.0;
+
   AppController get app => widget.app;
   final _scroll = ScrollController();
   final _treeFocus = FocusNode();
+  final _searchFocus = FocusNode();
   final _searchController = TextEditingController();
   bool _dragging = false;
   bool _onlyUnbackedUp = false;
-  String? _focusedFilePath;
+  String? _focusedPath;
+  String? _lastTapPath;
+  DateTime? _lastTapAt;
+  List<_MacTreeItem> _visibleItems = const [];
 
   TreeFilter get _filter => TreeFilter(
         query: _searchController.text,
@@ -43,6 +68,7 @@ class _MacTreePaneState extends State<MacTreePane> {
   void dispose() {
     _scroll.dispose();
     _treeFocus.dispose();
+    _searchFocus.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -76,20 +102,149 @@ class _MacTreePaneState extends State<MacTreePane> {
     );
   }
 
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.space &&
-        _focusedFilePath != null) {
-      final targetPath = _focusedFilePath!;
-      for (final kv in app.children.entries) {
-        for (final e in kv.value) {
-          if (!e.isDir && e.path == targetPath) {
-            _openQuickLook(e, kv.key);
-            return KeyEventResult.handled;
-          }
+  void _scrollToIndex(int index) {
+    if (!_scroll.hasClients) return;
+    final top = index * _rowExtent + 6.0;
+    final bottom = top + _rowExtent;
+    final pos = _scroll.position;
+    final viewTop = pos.pixels;
+    final viewBottom = viewTop + pos.viewportDimension;
+    if (top < viewTop) {
+      _scroll.jumpTo((top - 6.0).clamp(0.0, pos.maxScrollExtent));
+    } else if (bottom > viewBottom) {
+      _scroll.jumpTo(
+        (bottom - pos.viewportDimension + 6.0).clamp(0.0, pos.maxScrollExtent),
+      );
+    }
+  }
+
+  void _handleRowTap(RemoteEntry e, String parentPath, {required bool canExpand}) {
+    final now = DateTime.now();
+    final isDouble = _lastTapPath == e.path &&
+        _lastTapAt != null &&
+        now.difference(_lastTapAt!).inMilliseconds <= 350;
+    _lastTapPath = e.path;
+    _lastTapAt = now;
+
+    setState(() => _focusedPath = e.path);
+    _treeFocus.requestFocus();
+
+    if (e.isDir) {
+      if (canExpand) {
+        final open = app.expanded.contains(e.path);
+        if (open) {
+          app.collapse(e.path);
+        } else {
+          app.expand(e.path);
         }
       }
+    } else if (isDouble) {
+      _lastTapPath = null;
+      _openQuickLook(e, parentPath);
     }
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    // Never hijack typing/arrows while the search field has focus.
+    if (_searchFocus.hasFocus) return KeyEventResult.ignored;
+
+    final key = event.logicalKey;
+    final items = _visibleItems;
+    if (items.isEmpty) return KeyEventResult.ignored;
+
+    int focusedIdx = _focusedPath == null
+        ? -1
+        : items.indexWhere((it) => it.entry?.path == _focusedPath);
+
+    if (key == LogicalKeyboardKey.arrowDown) {
+      var next = focusedIdx + 1;
+      while (next < items.length && items[next].entry == null) {
+        next++;
+      }
+      if (next < items.length) {
+        setState(() => _focusedPath = items[next].entry!.path);
+        _scrollToIndex(next);
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.arrowUp) {
+      var prev = focusedIdx < 0 ? items.length - 1 : focusedIdx - 1;
+      while (prev >= 0 && items[prev].entry == null) {
+        prev--;
+      }
+      if (prev >= 0) {
+        setState(() => _focusedPath = items[prev].entry!.path);
+        _scrollToIndex(prev);
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (focusedIdx < 0 || items[focusedIdx].entry == null) {
+      return KeyEventResult.ignored;
+    }
+    final cur = items[focusedIdx];
+    final e = cur.entry!;
+
+    if (key == LogicalKeyboardKey.arrowRight) {
+      if (e.isDir && !app.isKnownEmpty(e.path)) {
+        if (!app.expanded.contains(e.path)) {
+          app.expand(e.path);
+        } else if (focusedIdx + 1 < items.length &&
+            items[focusedIdx + 1].entry != null &&
+            items[focusedIdx + 1].parentPath == e.path) {
+          setState(() => _focusedPath = items[focusedIdx + 1].entry!.path);
+          _scrollToIndex(focusedIdx + 1);
+        }
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      if (e.isDir && app.expanded.contains(e.path)) {
+        app.collapse(e.path);
+      } else {
+        final parentIdx =
+            items.indexWhere((it) => it.entry?.path == cur.parentPath);
+        if (parentIdx >= 0) {
+          setState(() => _focusedPath = items[parentIdx].entry!.path);
+          _scrollToIndex(parentIdx);
+        }
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (event is KeyDownEvent && key == LogicalKeyboardKey.space) {
+      if (!e.isDir) {
+        _openQuickLook(e, cur.parentPath);
+      } else if (!app.isKnownEmpty(e.path)) {
+        if (app.expanded.contains(e.path)) {
+          app.collapse(e.path);
+        } else {
+          app.expand(e.path);
+        }
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (event is KeyDownEvent &&
+        (key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter)) {
+      if (e.isDir && !app.isKnownEmpty(e.path)) {
+        if (app.expanded.contains(e.path)) {
+          app.collapse(e.path);
+        } else {
+          app.expand(e.path);
+        }
+      } else if (!e.isDir) {
+        _openQuickLook(e, cur.parentPath);
+      }
+      return KeyEventResult.handled;
+    }
+
     return KeyEventResult.ignored;
   }
 
@@ -126,16 +281,14 @@ class _MacTreePaneState extends State<MacTreePane> {
           final showModified = constraints.maxWidth >= 430;
           final showStatus = constraints.maxWidth >= 340;
           final filter = _filter;
-          final rows = <Widget>[];
-          _buildRows(
-            context,
+          final items = <_MacTreeItem>[];
+          _collectVisibleItems(
             app.activeRootPath,
             0,
-            rows,
-            showModified: showModified,
-            showStatus: showStatus,
+            items,
             filter: filter,
           );
+          _visibleItems = items;
           final isLoadingRoot = app.loading.contains(app.activeRootPath);
           return Container(
             color: _dragging ? p.greenSoft : p.windowBg,
@@ -201,6 +354,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                       Expanded(
                         child: CupertinoTextField(
                           controller: _searchController,
+                          focusNode: _searchFocus,
                           onChanged: (_) => setState(() {}),
                           placeholder: 'Filter files or folders…',
                           placeholderStyle: TextStyle(
@@ -342,7 +496,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                     ),
                   ),
                 Expanded(
-                  child: filter.isActive && rows.isEmpty && !isLoadingRoot
+                  child: filter.isActive && items.isEmpty && !isLoadingRoot
                       ? Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -374,10 +528,56 @@ class _MacTreePaneState extends State<MacTreePane> {
                       : CupertinoScrollbar(
                           controller: _scroll,
                           thumbVisibility: true,
-                          child: ListView(
+                          child: ListView.builder(
                             controller: _scroll,
                             padding: const EdgeInsets.all(6),
-                            children: rows,
+                            itemExtent: _rowExtent,
+                            itemCount: items.length,
+                            itemBuilder: (ctx, i) {
+                              final item = items[i];
+                              if (item.isLoading) {
+                                return Padding(
+                                  padding: EdgeInsets.only(
+                                    left: 14.0 + item.depth * 20.0,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const CupertinoActivityIndicator(
+                                        radius: 7,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        AppLocalizations.of(ctx)
+                                            .loadingEllipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+                              final e = item.entry!;
+                              final canExpand =
+                                  e.isDir && !app.isKnownEmpty(e.path);
+                              return _MacTreeRow(
+                                app: app,
+                                entry: e,
+                                depth: item.depth,
+                                showModified: showModified,
+                                showStatus: showStatus,
+                                focused: _focusedPath == e.path,
+                                onTapRow: () => _handleRowTap(
+                                  e,
+                                  item.parentPath,
+                                  canExpand: canExpand,
+                                ),
+                                onQuickLook: !e.isDir
+                                    ? () => _openQuickLook(e, item.parentPath)
+                                    : null,
+                              );
+                            },
                           ),
                         ),
                 ),
@@ -411,7 +611,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                       if (filter.isActive) ...[
                         const SizedBox(width: 8),
                         Text(
-                          '${rows.length} matching',
+                          '${items.length} matching',
                           style: TextStyle(
                             fontSize: 12,
                             color: p.green,
@@ -441,38 +641,16 @@ class _MacTreePaneState extends State<MacTreePane> {
     );
   }
 
-  void _buildRows(
-    BuildContext context,
+  void _collectVisibleItems(
     String path,
     int depth,
-    List<Widget> out, {
-    required bool showModified,
-    required bool showStatus,
+    List<_MacTreeItem> out, {
     required TreeFilter filter,
     bool ancestorMatchedQuery = false,
   }) {
     if (!app.expanded.contains(path)) return;
     if (app.loading.contains(path)) {
-      final p = MacPalette.of(context);
-      out.add(
-        Padding(
-          padding: EdgeInsets.only(
-            left: 14.0 + depth * 20.0,
-            top: 8,
-            bottom: 8,
-          ),
-          child: Row(
-            children: [
-              const CupertinoActivityIndicator(radius: 7),
-              const SizedBox(width: 8),
-              Text(
-                AppLocalizations.of(context).loadingEllipsis,
-                style: TextStyle(fontSize: 12, color: p.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      );
+      out.add(_MacTreeItem.loading(parentPath: path, depth: depth));
       return;
     }
     for (final e in app.children[path] ?? const <RemoteEntry>[]) {
@@ -484,29 +662,12 @@ class _MacTreePaneState extends State<MacTreePane> {
       )) {
         continue;
       }
-      out.add(_MacTreeRow(
-        app: app,
-        entry: e,
-        depth: depth,
-        showModified: showModified,
-        showStatus: showStatus,
-        focused: !e.isDir && _focusedFilePath == e.path,
-        onFocusFile: !e.isDir
-            ? () {
-                setState(() => _focusedFilePath = e.path);
-                _treeFocus.requestFocus();
-              }
-            : null,
-        onQuickLook: !e.isDir ? () => _openQuickLook(e, path) : null,
-      ));
+      out.add(_MacTreeItem.entry(entry: e, parentPath: path, depth: depth));
       if (e.isDir) {
-        _buildRows(
-          context,
+        _collectVisibleItems(
           e.path,
           depth + 1,
           out,
-          showModified: showModified,
-          showStatus: showStatus,
           filter: filter,
           ancestorMatchedQuery:
               ancestorMatchedQuery || filter.nameMatchesQuery(e),
@@ -523,7 +684,7 @@ class _MacTreeRow extends StatefulWidget {
   final bool showModified;
   final bool showStatus;
   final bool focused;
-  final VoidCallback? onFocusFile;
+  final VoidCallback onTapRow;
   final VoidCallback? onQuickLook;
 
   const _MacTreeRow({
@@ -533,7 +694,7 @@ class _MacTreeRow extends StatefulWidget {
     required this.showModified,
     required this.showStatus,
     this.focused = false,
-    this.onFocusFile,
+    required this.onTapRow,
     this.onQuickLook,
   });
 
@@ -568,11 +729,8 @@ class _MacTreeRowState extends State<_MacTreeRow> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
-        onTap: canExpand
-            ? () =>
-                open ? widget.app.collapse(e.path) : widget.app.expand(e.path)
-            : widget.onFocusFile,
-        onDoubleTap: widget.onQuickLook,
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTapRow,
         child: Container(
           height: 34,
           margin: const EdgeInsets.only(bottom: 1),
