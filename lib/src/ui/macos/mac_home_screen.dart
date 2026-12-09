@@ -28,7 +28,7 @@ class MacHomeScreen extends StatefulWidget {
 
 class _MacHomeScreenState extends State<MacHomeScreen> {
   AppController get app => widget.app;
-  late double _inspectorWidth = 344;
+  late double _inspectorWidth = 356;
   MacWorkspaceMode _mode = MacWorkspaceMode.backup;
   bool _updatePrompted = false;
 
@@ -80,7 +80,7 @@ class _MacHomeScreenState extends State<MacHomeScreen> {
           backgroundColor: p.windowBg,
           child: DefaultTextStyle.merge(
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 13.5,
               color: p.textPrimary,
               decoration: TextDecoration.none,
             ),
@@ -361,8 +361,8 @@ class _MacUnifiedToolbar extends StatelessWidget {
 
     return MacWindowDragArea(
       child: Container(
-        height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
           color: p.toolbarBg,
           border: Border(bottom: BorderSide(color: p.border, width: 1)),
@@ -378,7 +378,7 @@ class _MacUnifiedToolbar extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -0.1,
                         color: p.textPrimary,
@@ -390,7 +390,7 @@ class _MacUnifiedToolbar extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       child: Icon(
                         CupertinoIcons.chevron_right,
-                        size: 11,
+                        size: 12,
                         color: p.textTertiary,
                       ),
                     ),
@@ -404,7 +404,7 @@ class _MacUnifiedToolbar extends StatelessWidget {
                         MacWorkspaceMode.backup => app.activeRootPath,
                       },
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         fontFamily: mode == MacWorkspaceMode.backup
                             ? macMonoFont
                             : null,

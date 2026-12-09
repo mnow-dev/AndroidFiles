@@ -467,6 +467,19 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  String get uiScale => settings.uiScale;
+  set uiScale(String v) {
+    settings.uiScale = v;
+    unawaited(settings.save());
+    notifyListeners();
+  }
+
+  double get textScaleFactor => switch (settings.uiScale) {
+        'compact' => 0.92,
+        'large' => 1.12,
+        _ => 1.0,
+      };
+
   bool get showLog => settings.showLog;
   set showLog(bool v) {
     settings.showLog = v;

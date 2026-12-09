@@ -32,7 +32,7 @@ class MacSidebar extends StatelessWidget {
     final l = AppLocalizations.of(context);
 
     return Container(
-      width: 210,
+      width: 226,
       color: p.sidebarBg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -40,7 +40,7 @@ class MacSidebar extends StatelessWidget {
           // Unified titlebar drag zone above the sidebar lists (native macOS
           // traffic lights occupy the left ~76px).
           const MacWindowDragArea(
-            child: SizedBox(height: 48),
+            child: SizedBox(height: 52),
           ),
           Expanded(
             child: ListView(
@@ -237,10 +237,10 @@ class _VolumeRowState extends State<_VolumeRow> {
                 v.isExternal
                     ? CupertinoIcons.tray_full
                     : CupertinoIcons.device_phone_portrait,
-                size: 15,
+                size: 17,
                 color: widget.selected ? p.green : p.textSecondary,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -250,7 +250,7 @@ class _VolumeRowState extends State<_VolumeRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight:
                             widget.selected ? FontWeight.w600 : FontWeight.w500,
                         color: p.textPrimary,
@@ -261,7 +261,7 @@ class _VolumeRowState extends State<_VolumeRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11.5,
                         fontFamily: macMonoFont,
                         color: p.textTertiary,
                       ),
@@ -320,28 +320,28 @@ class _NavModeRowState extends State<_NavModeRow> {
         onTap: widget.onTap,
         child: Container(
           margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6.5),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7.5),
           decoration: BoxDecoration(
             color: widget.selected
                 ? p.surfaceSelected
                 : (_hovered ? p.surfaceHover : const Color(0x00000000)),
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(7.5),
           ),
           child: Row(
             children: [
               Icon(
                 widget.icon,
-                size: 15,
+                size: 17.5,
                 color: widget.selected ? p.green : p.textSecondary,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   widget.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13.5,
                     fontWeight:
                         widget.selected ? FontWeight.w600 : FontWeight.w500,
                     color: p.textPrimary,
@@ -410,15 +410,15 @@ class _EmptyDevicesTileState extends State<_EmptyDevicesTile> {
                     Text(
                       l.selectDevice,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w500,
                         color: p.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 1),
+                    const SizedBox(height: 2),
                     Text(
                       'USB or pair via Wi-Fi…',
-                      style: TextStyle(fontSize: 10.5, color: p.textTertiary),
+                      style: TextStyle(fontSize: 11.5, color: p.textTertiary),
                     ),
                   ],
                 ),
@@ -475,14 +475,14 @@ class _DeviceRowState extends State<_DeviceRow> {
         onTap: widget.onTap,
         child: Container(
           margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6.5),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7.5),
           decoration: BoxDecoration(
             color: widget.selected
                 ? p.surfaceSelected
                 : (_hovered && widget.onTap != null
                     ? p.surfaceHover
                     : const Color(0x00000000)),
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(7.5),
           ),
           child: Row(
             children: [
@@ -490,12 +490,12 @@ class _DeviceRowState extends State<_DeviceRow> {
                 d.isWireless
                     ? CupertinoIcons.wifi
                     : CupertinoIcons.device_phone_portrait,
-                size: 16,
+                size: 17.5,
                 color: widget.selected
                     ? p.green
                     : (d.isReady ? p.textSecondary : p.textTertiary),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -505,7 +505,7 @@ class _DeviceRowState extends State<_DeviceRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         fontWeight:
                             widget.selected ? FontWeight.w600 : FontWeight.w500,
                         color: d.isReady ? p.textPrimary : p.textTertiary,
@@ -516,7 +516,7 @@ class _DeviceRowState extends State<_DeviceRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11.5,
                         color: d.isReady ? p.textTertiary : p.amber,
                       ),
                     ),
@@ -613,21 +613,21 @@ class _ProfileRowState extends State<_ProfileRow> {
         onTap: widget.onSelect,
         child: Container(
           margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6.5),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7.5),
           decoration: BoxDecoration(
             color: widget.active
                 ? p.surfaceSelected
                 : (_hovered ? p.surfaceHover : const Color(0x00000000)),
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(7.5),
           ),
           child: Row(
             children: [
               Icon(
                 CupertinoIcons.bookmark,
-                size: 14,
+                size: 16,
                 color: widget.active ? p.green : p.textSecondary,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -637,7 +637,7 @@ class _ProfileRowState extends State<_ProfileRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         fontWeight:
                             widget.active ? FontWeight.w600 : FontWeight.w500,
                         color: p.textPrimary,
@@ -648,7 +648,7 @@ class _ProfileRowState extends State<_ProfileRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11.5,
                         color: prof.scheduleTime != null
                             ? p.green
                             : p.textTertiary,

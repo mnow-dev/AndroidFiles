@@ -325,6 +325,30 @@ Future<void> showSettingsDialog(BuildContext context, AppController app) async {
                                 v != null ? app.themeMode = v : null,
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        InfoLabel(
+                          label: 'Text & interface size',
+                          child: ComboBox<String>(
+                            value: app.uiScale,
+                            isExpanded: true,
+                            items: const [
+                              ComboBoxItem(
+                                value: 'compact',
+                                child: Text('Compact'),
+                              ),
+                              ComboBoxItem(
+                                value: 'default',
+                                child: Text('Default'),
+                              ),
+                              ComboBoxItem(
+                                value: 'large',
+                                child: Text('Large'),
+                              ),
+                            ],
+                            onChanged: (v) =>
+                                v != null ? app.uiScale = v : null,
+                          ),
+                        ),
                       ]),
                       // Releases (and so updates) are Windows-only so far.
                       if (Platform.isWindows)

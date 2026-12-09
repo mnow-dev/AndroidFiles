@@ -70,7 +70,7 @@ class MacInspectorPane extends StatelessWidget {
                     Text(
                       l.sectionBackup,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.55,
                         color: p.textTertiary,
@@ -85,7 +85,7 @@ class MacInspectorPane extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w500,
                             color: spaceStatusColor,
                             fontFeatures: tabularFigures,
@@ -137,7 +137,7 @@ class MacInspectorPane extends StatelessWidget {
                       ? l.mirrorHint
                       : l.snapshotHint,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     color: p.textTertiary,
                     height: 1.35,
                   ),
@@ -204,7 +204,7 @@ class MacInspectorPane extends StatelessWidget {
                 Text(
                   l.sectionQueue,
                   style: TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.55,
                     color: p.textTertiary,
@@ -219,7 +219,7 @@ class MacInspectorPane extends StatelessWidget {
                       child: Text(
                         l.clearFinished,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: p.textSecondary,
                         ),
@@ -319,14 +319,14 @@ class _OptionToggleRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: TextStyle(fontSize: 12, color: p.textPrimary),
+                style: TextStyle(fontSize: 13, color: p.textPrimary),
               ),
               if (subtitle != null && subtitle!.isNotEmpty)
                 Text(
                   subtitle!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: p.textTertiary),
+                  style: TextStyle(fontSize: 11.5, color: p.textTertiary),
                 ),
             ],
           ),
@@ -357,8 +357,8 @@ class _MacOnboardingCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 18,
-                height: 18,
+                width: 20,
+                height: 20,
                 margin: const EdgeInsets.only(top: 0.5),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -369,13 +369,13 @@ class _MacOnboardingCard extends StatelessWidget {
                 child: done
                     ? Icon(
                         CupertinoIcons.check_mark,
-                        size: 10.5,
+                        size: 11.5,
                         color: p.greenButtonText,
                       )
                     : Text(
                         '$n',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: p.textSecondary,
                         ),
@@ -386,7 +386,7 @@ class _MacOnboardingCard extends StatelessWidget {
                 child: Text(
                   text,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     color: done ? p.textSecondary : p.textPrimary,
                     height: 1.35,
                   ),
@@ -397,7 +397,7 @@ class _MacOnboardingCard extends StatelessWidget {
         );
 
     return Container(
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(10),
@@ -409,7 +409,7 @@ class _MacOnboardingCard extends StatelessWidget {
           Text(
             l.backupIn3Steps,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13.5,
               fontWeight: FontWeight.w600,
               color: p.textPrimary,
             ),

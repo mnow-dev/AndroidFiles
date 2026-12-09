@@ -144,7 +144,7 @@ class _MacTreePaneState extends State<MacTreePane> {
               children: [
                 // Subheader bar: Device Folders (or active volume) | Select All
                 Container(
-                  height: 36,
+                  height: 40,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     border:
@@ -157,9 +157,9 @@ class _MacTreePaneState extends State<MacTreePane> {
                             ? app.activeVolume.label
                             : 'Device Folders',
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: p.textSecondary,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.textPrimary,
                         ),
                       ),
                       const Spacer(),
@@ -175,7 +175,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                               child: Text(
                                 app.allSelected ? l.deselectAll : l.selectAll,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w500,
                                   color: p.green,
                                 ),
@@ -188,7 +188,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                 ),
                 // Search & status filter strip
                 Container(
-                  height: 34,
+                  height: 38,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
                     color: p.windowBg,
@@ -204,22 +204,22 @@ class _MacTreePaneState extends State<MacTreePane> {
                           onChanged: (_) => setState(() {}),
                           placeholder: 'Filter files or folders…',
                           placeholderStyle: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12.5,
                             color: p.textTertiary,
                           ),
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12.5,
                             color: p.textPrimary,
                           ),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 4,
+                            horizontal: 7,
+                            vertical: 5,
                           ),
                           prefix: Padding(
-                            padding: const EdgeInsets.only(left: 7),
+                            padding: const EdgeInsets.only(left: 8),
                             child: Icon(
                               CupertinoIcons.search,
-                              size: 12.5,
+                              size: 14,
                               color: p.textTertiary,
                             ),
                           ),
@@ -231,10 +231,10 @@ class _MacTreePaneState extends State<MacTreePane> {
                                     setState(() {});
                                   },
                                   child: Padding(
-                                    padding: const EdgeInsets.only(right: 6),
+                                    padding: const EdgeInsets.only(right: 7),
                                     child: Icon(
                                       CupertinoIcons.clear_thick_circled,
-                                      size: 13,
+                                      size: 14,
                                       color: p.textTertiary,
                                     ),
                                   ),
@@ -257,9 +257,9 @@ class _MacTreePaneState extends State<MacTreePane> {
                               () => _onlyUnbackedUp = !_onlyUnbackedUp,
                             ),
                             child: Container(
-                              height: 24,
+                              height: 26,
                               padding:
-                                  const EdgeInsets.symmetric(horizontal: 9),
+                                  const EdgeInsets.symmetric(horizontal: 10),
                               decoration: BoxDecoration(
                                 color: _onlyUnbackedUp
                                     ? p.greenSoft
@@ -276,7 +276,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                               child: Text(
                                 'Not backed up',
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: _onlyUnbackedUp
                                       ? FontWeight.w600
                                       : FontWeight.w500,
@@ -295,7 +295,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                 // Column header row: Name | Last Modified | Backup Status
                 if (showStatus)
                   Container(
-                    height: 26,
+                    height: 30,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
                       color: p.toolbarBg,
@@ -309,7 +309,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                           child: Text(
                             'Name',
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: p.textTertiary,
                             ),
@@ -317,11 +317,11 @@ class _MacTreePaneState extends State<MacTreePane> {
                         ),
                         if (showModified)
                           SizedBox(
-                            width: 86,
+                            width: 92,
                             child: Text(
                               'Modified',
                               style: TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
                                 color: p.textTertiary,
                               ),
@@ -332,7 +332,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                           child: Text(
                             'Backup',
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: p.textTertiary,
                             ),
@@ -383,7 +383,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                 ),
                 // Bottom drop-zone & item count strip
                 Container(
-                  height: 30,
+                  height: 32,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     color: p.toolbarBg,
@@ -400,7 +400,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: _dragging
                                 ? FontWeight.w600
                                 : FontWeight.w400,
@@ -413,7 +413,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                         Text(
                           '${rows.length} matching',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: p.green,
                             fontFeatures: tabularFigures,
                           ),
@@ -423,7 +423,7 @@ class _MacTreePaneState extends State<MacTreePane> {
                         Text(
                           '$rootItems items',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: p.textTertiary,
                             fontFeatures: tabularFigures,
                           ),
@@ -574,7 +574,7 @@ class _MacTreeRowState extends State<_MacTreeRow> {
             : widget.onFocusFile,
         onDoubleTap: widget.onQuickLook,
         child: Container(
-          height: 29,
+          height: 34,
           margin: const EdgeInsets.only(bottom: 1),
           padding: EdgeInsets.only(
             left: 8.0 + widget.depth * 20.0,
@@ -582,7 +582,7 @@ class _MacTreeRowState extends State<_MacTreeRow> {
           ),
           decoration: BoxDecoration(
             color: rowBg,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(6.5),
             border: widget.focused
                 ? Border.all(
                     color: p.green.withValues(alpha: 0.55),
@@ -593,45 +593,45 @@ class _MacTreeRowState extends State<_MacTreeRow> {
           child: Row(
             children: [
               SizedBox(
-                width: 14,
+                width: 16,
                 child: canExpand
                     ? Icon(
                         open
                             ? CupertinoIcons.chevron_down
                             : CupertinoIcons.chevron_right,
-                        size: 11,
+                        size: 12.5,
                         color: p.textTertiary,
                       )
                     : null,
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 6),
               MacCheckbox(
                 checked: selected,
                 onTap: () => widget.app.toggleChecked(e),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               if (e.isDir)
                 MacFolderIcon(dimmed: knownEmpty)
               else
                 SizedBox(
-                  width: 16,
+                  width: 18,
                   child: Icon(
                     iconForPreviewKind(
                       PreviewService.classifyKind(e.name),
                       mac: true,
                     ),
-                    size: 14,
+                    size: 16,
                     color: p.textSecondary,
                   ),
                 ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   e.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13.5,
                     color: knownEmpty ? p.textTertiary : p.textPrimary,
                   ),
                 ),
@@ -649,7 +649,7 @@ class _MacTreeRowState extends State<_MacTreeRow> {
                       ),
                       child: Icon(
                         CupertinoIcons.eye,
-                        size: 13.5,
+                        size: 15,
                         color: p.textSecondary,
                       ),
                     ),
@@ -661,7 +661,7 @@ class _MacTreeRowState extends State<_MacTreeRow> {
                 Text(
                   fmtBytes(e.size),
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     color: p.textTertiary,
                     fontFeatures: tabularFigures,
                   ),
@@ -670,13 +670,13 @@ class _MacTreeRowState extends State<_MacTreeRow> {
               if (widget.showModified) ...[
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: 86,
+                  width: 92,
                   child: Text(
                     knownEmpty ? 'Empty' : formatShortModified(e.modified),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       color: knownEmpty ? p.textTertiary : p.textSecondary,
                       fontFeatures: tabularFigures,
                     ),

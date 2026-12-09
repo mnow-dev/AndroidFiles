@@ -549,7 +549,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                 children: [
                   // Calm title header + slim search bar (matches MacTreePane)
                   Container(
-                    height: 38,
+                    height: 40,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
                       color: p.toolbarBg,
@@ -562,7 +562,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                         Text(
                           'Recordings',
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: p.textPrimary,
                           ),
@@ -575,7 +575,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 12.5,
                               color: p.textTertiary,
                               fontFeatures: tabularFigures,
                             ),
@@ -592,7 +592,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                                 : null,
                             child: Icon(
                               CupertinoIcons.refresh,
-                              size: 12.5,
+                              size: 14.5,
                               color: p.textSecondary,
                             ),
                           ),
@@ -601,7 +601,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                     ),
                   ),
                   Container(
-                    height: 36,
+                    height: 38,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       color: p.windowBg,
@@ -613,7 +613,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                       children: [
                         Expanded(
                           child: SizedBox(
-                            height: 26,
+                            height: 28,
                             child: CupertinoTextField(
                               controller: _searchCtrl,
                               onChanged: (v) {
@@ -622,22 +622,22 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                               },
                               placeholder: 'Filter by name, date, or place…',
                               placeholderStyle: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12.5,
                                 color: p.textTertiary,
                               ),
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12.5,
                                 color: p.textPrimary,
                               ),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 3,
+                                horizontal: 7,
+                                vertical: 4,
                               ),
                               prefix: Padding(
-                                padding: const EdgeInsets.only(left: 7),
+                                padding: const EdgeInsets.only(left: 8),
                                 child: Icon(
                                   CupertinoIcons.search,
-                                  size: 12,
+                                  size: 14,
                                   color: p.textTertiary,
                                 ),
                               ),
@@ -651,10 +651,10 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                                       },
                                       child: Padding(
                                         padding:
-                                            const EdgeInsets.only(right: 6),
+                                            const EdgeInsets.only(right: 7),
                                         child: Icon(
                                           CupertinoIcons.clear_thick_circled,
-                                          size: 12.5,
+                                          size: 14,
                                           color: p.textTertiary,
                                         ),
                                       ),
@@ -683,7 +683,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
 
                   // Table column header
                   Container(
-                    height: 28,
+                    height: 30,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
                       color: p.surfaceHover.withValues(alpha: 0.45),
@@ -697,12 +697,23 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                           checked: allVisibleSelected,
                           onTap: rec.selectAllVisible,
                         ),
-                        const SizedBox(width: 28),
+                        const SizedBox(width: 30),
                         Expanded(
                           child: Text(
                             'Export Filename',
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: p.textTertiary,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 72,
+                          child: Text(
+                            'Duration',
+                            style: TextStyle(
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: p.textTertiary,
                             ),
@@ -711,31 +722,20 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                         SizedBox(
                           width: 68,
                           child: Text(
-                            'Duration',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: p.textTertiary,
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 64,
-                          child: Text(
                             'Size',
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: p.textTertiary,
                             ),
                           ),
                         ),
                         SizedBox(
-                          width: 84,
+                          width: 88,
                           child: Text(
                             'Status',
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: p.textTertiary,
                             ),
@@ -865,7 +865,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
 
           // === RIGHT INSPECTOR PANE (matches MacInspectorPane) ===
           SizedBox(
-            width: 300,
+            width: 312,
             child: Container(
               color: p.inspectorBg,
               child: ListView(
@@ -882,7 +882,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                         child: GestureDetector(
                           onTap: _showTemplatePicker,
                           child: Container(
-                            height: 30,
+                            height: 32,
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                             decoration: BoxDecoration(
                               color: p.controlBg,
@@ -898,7 +898,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w500,
                                       color: p.textPrimary,
                                     ),
@@ -906,7 +906,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                                 ),
                                 Icon(
                                   CupertinoIcons.chevron_up_chevron_down,
-                                  size: 11,
+                                  size: 12,
                                   color: p.textSecondary,
                                 ),
                               ],
@@ -935,8 +935,8 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                                   : null;
                           return Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 7,
+                              horizontal: 10,
+                              vertical: 8,
                             ),
                             decoration: BoxDecoration(
                               color: p.windowBg,
@@ -949,18 +949,18 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                                 Text(
                                   'PREVIEW',
                                   style: TextStyle(
-                                    fontSize: 9.5,
+                                    fontSize: 10,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 0.45,
                                     color: p.textTertiary,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: 3),
                                 _HighlightedFilenameText(
                                   filename: sampleRel,
                                   guessedPlace: samplePlace,
                                   baseStyle: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.w500,
                                     color: p.textPrimary,
                                   ),
@@ -973,13 +973,13 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                           );
                         },
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 9),
 
                       // Prefix field
                       Text(
                         'Prefix',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: p.textSecondary,
                         ),
@@ -993,16 +993,16 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                         ),
                         placeholder: 'Optional (e.g. Warsaw)',
                         placeholderStyle: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12.5,
                           color: p.textTertiary,
                         ),
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12.5,
                           color: p.textPrimary,
                         ),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
+                          horizontal: 9,
+                          vertical: 6,
                         ),
                         decoration: BoxDecoration(
                           color: p.controlBg,
@@ -1019,7 +1019,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
                             Text(
                               'Month names',
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12.5,
                                 color: p.textSecondary,
                               ),
                             ),
@@ -1489,7 +1489,7 @@ class _MacRecordingsViewState extends State<MacRecordingsView> {
   Widget _sectionHeader(MacPalette p, String label) => Text(
         label,
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: 11,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.55,
           color: p.textTertiary,
@@ -1593,8 +1593,8 @@ class _MacTogglePill extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          height: 24,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
+          height: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: active ? p.greenSoft : p.segTrack,
             borderRadius: BorderRadius.circular(999),
@@ -1607,7 +1607,7 @@ class _MacTogglePill extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: active ? FontWeight.w600 : FontWeight.w500,
               color: active ? p.green : p.textSecondary,
             ),
@@ -1669,12 +1669,12 @@ class _MacRecordingRowState extends State<_MacRecordingRow> {
         onTap: widget.onFocus,
         onDoubleTap: widget.onQuickLook,
         child: Container(
-          height: 46,
+          height: 52,
           margin: const EdgeInsets.only(bottom: 1),
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             color: rowBg,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(6.5),
             border: widget.focused
                 ? Border.all(color: p.green.withValues(alpha: 0.55), width: 1)
                 : null,
@@ -1685,13 +1685,13 @@ class _MacRecordingRowState extends State<_MacRecordingRow> {
                 checked: widget.selected,
                 onTap: widget.onToggleCheck,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Icon(
                 CupertinoIcons.mic_fill,
-                size: 13.5,
+                size: 16,
                 color: widget.entry.isPixelRecorder ? p.green : p.textTertiary,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1701,14 +1701,14 @@ class _MacRecordingRowState extends State<_MacRecordingRow> {
                       filename: widget.targetName,
                       guessedPlace: guess?.place,
                       baseStyle: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w500,
                         color: p.textPrimary,
                       ),
                       placeColor: widget.placeColor,
                       placeBg: widget.placeBg,
                     ),
-                    const SizedBox(height: 1),
+                    const SizedBox(height: 2),
                     Row(
                       children: [
                         Flexible(
@@ -1719,7 +1719,7 @@ class _MacRecordingRowState extends State<_MacRecordingRow> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11.5,
                               color: p.textTertiary,
                             ),
                           ),
@@ -1732,8 +1732,8 @@ class _MacRecordingRowState extends State<_MacRecordingRow> {
                                   'Guessed from ${guess.photoName} (${guess.deltaSummary})',
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
+                                  horizontal: 6,
+                                  vertical: 1.5,
                                 ),
                                 decoration: BoxDecoration(
                                   color: widget.placeBg,
@@ -1744,7 +1744,7 @@ class _MacRecordingRowState extends State<_MacRecordingRow> {
                                   children: [
                                     Icon(
                                       CupertinoIcons.location_solid,
-                                      size: 9,
+                                      size: 10.5,
                                       color: widget.placeColor,
                                     ),
                                     const SizedBox(width: 3),
@@ -1754,7 +1754,7 @@ class _MacRecordingRowState extends State<_MacRecordingRow> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 9.5,
+                                          fontSize: 10.5,
                                           fontWeight: FontWeight.w500,
                                           color: widget.placeColor,
                                         ),
@@ -1783,36 +1783,36 @@ class _MacRecordingRowState extends State<_MacRecordingRow> {
                       ),
                       child: Icon(
                         CupertinoIcons.eye,
-                        size: 14,
+                        size: 16,
                         color: p.textSecondary,
                       ),
                     ),
                   ),
                 ),
               SizedBox(
-                width: 68,
+                width: 72,
                 child: Text(
                   RecordingNamer.formatDuration(widget.entry.durationMs),
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     color: p.textSecondary,
                     fontFeatures: tabularFigures,
                   ),
                 ),
               ),
               SizedBox(
-                width: 64,
+                width: 68,
                 child: Text(
                   fmtBytes(widget.entry.sizeBytes),
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     color: p.textTertiary,
                     fontFeatures: tabularFigures,
                   ),
                 ),
               ),
               SizedBox(
-                width: 84,
+                width: 88,
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: widget.backedUp

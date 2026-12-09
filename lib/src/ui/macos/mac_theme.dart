@@ -183,7 +183,7 @@ class MacSectionHeader extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.55,
               color: p.textTertiary,
@@ -243,24 +243,24 @@ class _MacToolbarButtonState extends State<MacToolbarButton> {
       child: GestureDetector(
         onTap: widget.onPressed,
         child: Container(
-          height: 28,
+          height: 30,
           padding: EdgeInsets.symmetric(
-            horizontal: widget.label != null ? 9 : 7,
+            horizontal: widget.label != null ? 10 : 8,
           ),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(6.5),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(widget.icon, size: 15, color: fg),
+              Icon(widget.icon, size: 17.5, color: fg),
               if (widget.label != null) ...[
-                const SizedBox(width: 5),
+                const SizedBox(width: 6),
                 Text(
                   widget.label!,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: fg,
                   ),
@@ -289,7 +289,7 @@ class MacPushButton extends StatefulWidget {
     required this.child,
     required this.onPressed,
     this.destructive = false,
-    this.height = 28,
+    this.height = 29,
     this.padding = const EdgeInsets.symmetric(horizontal: 11),
   });
 
@@ -351,12 +351,12 @@ class _MacPushButtonState extends State<MacPushButton> {
           alignment: Alignment.center,
           child: DefaultTextStyle.merge(
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 12.5,
               fontWeight: FontWeight.w500,
               color: textColor,
             ),
             child: IconTheme.merge(
-              data: IconThemeData(size: 14, color: textColor),
+              data: IconThemeData(size: 15.5, color: textColor),
               child: widget.child,
             ),
           ),
@@ -377,7 +377,7 @@ class MacPrimaryButton extends StatefulWidget {
     super.key,
     required this.child,
     required this.onPressed,
-    this.height = 34,
+    this.height = 35,
     this.expand = true,
   });
 
@@ -460,12 +460,12 @@ class _MacPrimaryButtonState extends State<MacPrimaryButton> {
           alignment: Alignment.center,
           child: DefaultTextStyle.merge(
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 13.5,
               fontWeight: FontWeight.w600,
               color: fg,
             ),
             child: IconTheme.merge(
-              data: IconThemeData(size: 15, color: fg),
+              data: IconThemeData(size: 16.5, color: fg),
               child: widget.child,
             ),
           ),
@@ -490,11 +490,11 @@ class MacCheckbox extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 110),
-          width: 14.5,
-          height: 14.5,
+          width: 16,
+          height: 16,
           decoration: BoxDecoration(
             color: checked ? p.green : p.controlBg,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(4.5),
             border: Border.all(
               color: checked ? p.green : p.checkboxBorder,
               width: 1.15,
@@ -504,7 +504,7 @@ class MacCheckbox extends StatelessWidget {
           child: checked
               ? Icon(
                   CupertinoIcons.check_mark,
-                  size: 10,
+                  size: 11,
                   color: p.greenButtonText,
                 )
               : null,
@@ -530,9 +530,9 @@ class MacSwitch extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOutCubic,
-          width: 28,
-          height: 16,
-          padding: const EdgeInsets.all(1.5),
+          width: 32,
+          height: 18,
+          padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
             color: value ? p.green : p.segTrack,
             borderRadius: BorderRadius.circular(999),
@@ -546,8 +546,8 @@ class MacSwitch extends StatelessWidget {
             curve: Curves.easeOutCubic,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
-              width: 12,
-              height: 12,
+              width: 13.5,
+              height: 13.5,
               decoration: const BoxDecoration(
                 color: Color(0xFFFFFFFF),
                 shape: BoxShape.circle,
@@ -601,7 +601,7 @@ class MacSegmentedControl<T> extends StatelessWidget {
                     duration: const Duration(milliseconds: 130),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
-                      vertical: 4.5,
+                      vertical: 5.5,
                     ),
                     decoration: BoxDecoration(
                       color: value == itemValue
@@ -626,7 +626,7 @@ class MacSegmentedControl<T> extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 12.5,
                         fontWeight: value == itemValue
                             ? FontWeight.w600
                             : FontWeight.w500,
@@ -652,8 +652,8 @@ class MacFolderIcon extends StatelessWidget {
   final bool dimmed;
   const MacFolderIcon({
     super.key,
-    this.width = 16,
-    this.height = 13,
+    this.width = 18.5,
+    this.height = 15,
     this.dimmed = false,
   });
 
@@ -729,7 +729,7 @@ class MacStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(999),
@@ -742,8 +742,8 @@ class MacStatusPill extends StatelessWidget {
         children: [
           if (showDot) ...[
             Container(
-              width: 5.5,
-              height: 5.5,
+              width: 6,
+              height: 6,
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 4.5),
@@ -754,7 +754,7 @@ class MacStatusPill extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
                 color: color,
                 fontFeatures: tabularFigures,
@@ -804,16 +804,16 @@ class MacTextField extends StatelessWidget {
             )
           : null,
       padding: EdgeInsets.symmetric(
-        horizontal: prefix != null ? 6 : 9,
-        vertical: maxLines > 1 ? 7 : 5.5,
+        horizontal: prefix != null ? 7 : 10,
+        vertical: maxLines > 1 ? 8 : 6.5,
       ),
       style: TextStyle(
-        fontSize: 12,
+        fontSize: 13,
         fontFamily: monospace ? macMonoFont : null,
         color: p.textPrimary,
       ),
       placeholderStyle: TextStyle(
-        fontSize: 12,
+        fontSize: 13,
         color: p.textTertiary,
       ),
       decoration: BoxDecoration(
@@ -866,7 +866,7 @@ class MacDialogFrame extends StatelessWidget {
           ),
           child: DefaultTextStyle(
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 13.5,
               color: p.textPrimary,
               decoration: TextDecoration.none,
             ),
@@ -879,7 +879,7 @@ class MacDialogFrame extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 16,
                       fontWeight: FontWeight.w600,
                       color: p.textPrimary,
                       letterSpacing: -0.15,
@@ -890,7 +890,7 @@ class MacDialogFrame extends StatelessWidget {
                     Text(
                       subtitle!,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 12.5,
                         color: p.textSecondary,
                       ),
                     ),

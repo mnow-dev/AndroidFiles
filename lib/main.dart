@@ -200,6 +200,15 @@ class _AndroidFilesAppState extends State<AndroidFilesApp> {
                   ? MacPalette.dark.green
                   : MacPalette.light.green,
             ),
+            builder: (context, child) {
+              final mq = MediaQuery.of(context);
+              return MediaQuery(
+                data: mq.copyWith(
+                  textScaler: TextScaler.linear(controller.textScaleFactor),
+                ),
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
             home: MacHomeScreen(app: controller),
           );
         }
@@ -223,6 +232,15 @@ class _AndroidFilesAppState extends State<AndroidFilesApp> {
           },
           theme: _theme(Brightness.light),
           darkTheme: _theme(Brightness.dark),
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(
+                textScaler: TextScaler.linear(controller.textScaleFactor),
+              ),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           home: HomeScreen(app: controller),
         );
       },

@@ -83,6 +83,9 @@ class Settings {
   /// 'light' | 'dark' | 'system'
   String themeMode;
 
+  /// Interface text/density scale: 'compact' (0.92x) | 'default' (1.0x) | 'large' (1.12x).
+  String uiScale;
+
   /// UI language code (e.g. 'en', 'es'); empty = follow the system locale.
   String locale;
   bool showLog;
@@ -135,6 +138,7 @@ class Settings {
     this.driveMountPoint = 'P:',
     this.driveWritable = false,
     this.themeMode = 'light',
+    this.uiScale = 'default',
     this.locale = '',
     this.showLog = false,
     this.splitRatio = 0.4,
@@ -201,6 +205,7 @@ class Settings {
             json['driveMountPoint'] as String? ?? settings.driveMountPoint;
         settings.driveWritable = json['driveWritable'] as bool? ?? false;
         settings.themeMode = json['themeMode'] as String? ?? 'light';
+        settings.uiScale = json['uiScale'] as String? ?? 'default';
         settings.locale = json['locale'] as String? ?? '';
         settings.showLog = json['showLog'] as bool? ?? false;
         settings.splitRatio =
@@ -246,6 +251,7 @@ class Settings {
       'driveMountPoint': driveMountPoint,
       'driveWritable': driveWritable,
       'themeMode': themeMode,
+      'uiScale': uiScale,
       'locale': locale,
       'showLog': showLog,
       'splitRatio': splitRatio,

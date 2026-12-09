@@ -241,6 +241,28 @@ Future<void> showMacSettingsDialog(
                         },
                       ),
                       const SizedBox(height: 12),
+                      Text(
+                        'Text & interface size',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      MacSegmentedControl<String>(
+                        value: app.uiScale,
+                        items: const [
+                          ('compact', 'Compact'),
+                          ('default', 'Default'),
+                          ('large', 'Large'),
+                        ],
+                        onChanged: (v) {
+                          app.uiScale = v;
+                          setState(() {});
+                        },
+                      ),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Text(
